@@ -156,11 +156,12 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     await _controller.loadRequest(widget.pageURL);
   }
 
-  /// An iPad web view asks for desktop pages by default, and Hesabe's card
-  /// form answers those with HTTP 403: it is served to phone web views only.
-  /// The plugin cannot set the web view's content mode, so on a tablet-sized
-  /// iOS display the web view is given the user agent an iPad sends for
-  /// mobile pages.
+  /// An iPad web view asks for desktop pages by default, with a Macintosh
+  /// user agent, and Hesabe's card form answers a desktop user agent with
+  /// HTTP 403 (sandbox, December 2026). The plugin cannot set the web view's
+  /// content mode, so on a tablet-sized iOS display the web view is given the
+  /// user agent an iPad sends for mobile pages. An Android web view is served
+  /// the form on a tablet-sized display as it is.
   String? _tabletUserAgent() {
     if (defaultTargetPlatform != TargetPlatform.iOS) return null;
     final display = View.of(context).display;

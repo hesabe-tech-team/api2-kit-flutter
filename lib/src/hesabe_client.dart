@@ -81,8 +81,9 @@ final class HesabeClient {
   /// and the pay button, served by Hesabe, with 3-D Secure inside the same
   /// page.
   ///
-  /// Hesabe serves it to in-app web views only. A browser, and an iPad web
-  /// view that asks for desktop pages, get HTTP 403 (sandbox, November 2026).
+  /// Hesabe answers a request for it that carries a desktop user agent with
+  /// HTTP 403: a desktop browser's, and the one an iPad web view sends when it
+  /// asks for desktop pages (sandbox, December 2026).
   ///
   /// [language] is `ar` for Arabic. Anything else is English.
   Uri cardFormURL(HesabeSession session, {String? language}) =>
