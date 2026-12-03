@@ -103,15 +103,24 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   /// an empty page.
   bool _isReloading = false;
 
-  /// The addresses the main frame has been sent to. Android reports HTTP
-  /// errors for every image and script of a page, with the address and
-  /// without the frame, so an error counts only for one of these.
+  /// The addresses the main frame has been sent to, each as [_address] spells
+  /// it. Android reports HTTP errors for every image and script of a page,
+  /// with the address and without the frame, so an error counts only for one
+  /// of these.
   final Set<String> _mainFrameURLs = {};
+
+  /// One spelling for an address. The web view reports a page as the text
+  /// the page wrote, the plugin reports an HTTP error's address as a `Uri`,
+  /// and a `Uri` rewrites the text: lower case for the scheme and the host,
+  /// escapes for spaces and for letters outside ASCII. The fragment is not
+  /// part of a request.
+  static String _address(String url) =>
+      Uri.tryParse(url)?.removeFragment().toString() ?? url;
 
   @override
   void initState() {
     super.initState();
-    _mainFrameURLs.add(widget.pageURL.toString());
+    _mainFrameURLs.add(_address(widget.pageURL.toString()));
     _controller = _makeController();
     unawaited(_load());
   }
@@ -290,7 +299,7 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     }
 
     if (request.isMainFrame) {
-      _mainFrameURLs.add(request.url);
+      _mainFrameURLs.add(_address(request.url));
       _isReloading = defaultTargetPlatform == TargetPlatform.android;
     }
     return NavigationDecision.navigate;
@@ -328,7 +337,7 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     // exactly such a redirect; this callback and the URL change below are
     // where it shows.
     if (_endIfReturn(url)) return;
-    _mainFrameURLs.add(url);
+    _mainFrameURLs.add(_address(url));
     _isReloading = false;
     if (_hasShownPage) setState(() => _isLoadingNextPage = true);
   }
@@ -336,7 +345,7 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   void _urlChanged(String? url) {
     if (_hasFinished || url == null) return;
     if (_endIfReturn(url)) return;
-    _mainFrameURLs.add(url);
+    _mainFrameURLs.add(_address(url));
   }
 
   void _pageFinished(String url) {
@@ -359,7 +368,7 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     // iOS reports the status of a frame's page with no address. Android
     // reports every resource with its address.
     final url = error.request?.uri.toString();
-    if (url != null && !_mainFrameURLs.contains(url)) return;
+    if (url != null && !_mainFrameURLs.contains(_address(url))) return;
     _finish(
       PageFailed(
         HesabeError.rejected('the payment page answered HTTP $status'),

@@ -345,6 +345,30 @@ void main() {
       expect(await pendingTokens(), isEmpty);
     });
 
+    testWidgets(
+      'with an HTTP error, counts for the page and not for its parts',
+      (tester) async {
+        final results = await present(tester, sheet([details, notFound]));
+        // The address as a page wrote it. A `Uri` spells it another way.
+        const page = 'https://KPAYTEST.com.kw/kpg/pay page.htm?name=José#top';
+        expect(Uri.parse(page).toString(), isNot(page));
+        expect(await webViews.page.request(page), NavigationDecision.navigate);
+
+        webViews.page.httpError('https://kpaytest.com.kw/kpg/logo.png', 404);
+        await pumpFor(tester);
+        expect(results, isEmpty);
+
+        webViews.page.httpError(page, 500);
+        await pumpFor(tester);
+        expect(
+          results.single,
+          const PaymentResult.notStarted(
+            HesabeError.rejected('the payment page answered HTTP 500'),
+          ),
+        );
+      },
+    );
+
     testWidgets('after a page has shown, is looked up like a return', (
       tester,
     ) async {
