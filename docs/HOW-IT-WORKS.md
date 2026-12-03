@@ -342,8 +342,10 @@ sheet. It is built on the `webview_flutter` plugin. An app that draws its own sc
   the features that add a user script or evaluate one, and WebKit turns Apple Pay off in
   a web view the app has injected script into. Everything is read from navigations.
 - **Treat an early HTTP error as a refusal.** An error status before the first page has
-  finished loading is Hesabe refusing the session. When Hesabe has no transaction, the
-  result is `PaymentNotStarted`.
+  finished loading is Hesabe refusing the session. The customer has seen the loader and
+  no page. The sheet shows "Confirming your payment…" for one lookup and closes with no
+  message of its own. When Hesabe has no transaction, the result is `PaymentNotStarted`,
+  and the app says what happened.
 
 ### What the clearing removes
 
@@ -386,7 +388,7 @@ report the same things. This is what differs:
 | A custom-scheme link | Goes to the system through `url_launcher`. | Goes to the system through `url_launcher`. An `intent://` link is rebuilt with the scheme it names and opened the same way. The package, the action and the extras it names are not passed on. When no app takes it and the link names an https `S.browser_fallback_url`, that page opens in place. |
 | `target="_blank"` | The plugin loads the page in the same view itself. | The new window's address goes through the same navigation callback and loads in the same view. |
 | The mobile page | On a tablet-sized display the SDK sets the user agent an iPad sends for mobile pages. Not run on an iPad. | The web view keeps its own user agent. It is served the card form on a phone and on a tablet-sized display, where the user agent has no `Mobile` word. |
-| An HTTP error on the first page | The plugin reports the status with no address and no frame, so any error status before the first page finishes counts. | The plugin reports every resource with its address, so only an error for an address the main frame was sent to counts. |
+| An HTTP error on the first page | The plugin reports the status with no address and no frame. So until the first page has finished, an error status counts whether it is the page's own or that of a frame inside it. The customer sees the loader, then "Confirming your payment…" for one lookup, and the sheet closes. The app gets `PaymentNotStarted` with "the payment page answered HTTP" and the status, unless Hesabe has a transaction. | The plugin reports every resource with its address, so only an error for an address the main frame was sent to counts. The customer sees the same. |
 | A stopped web content process | Ends the payment with a lookup. | The plugin does not surface a lost renderer process. |
 
 ## The Hesabe calls
