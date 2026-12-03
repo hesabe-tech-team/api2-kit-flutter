@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show internal;
@@ -63,12 +64,36 @@ final class PendingPayment {
 /// ended, and a device that cannot read or write it still takes the payment:
 /// a list that cannot be read is empty, and a write that fails is dropped.
 abstract final class HesabePendingPayments {
-  static const _storageKey = 'com.hesabe.sdk.pendingPayments';
+  /// This package's own key. On iOS the store is the app's `UserDefaults`,
+  /// where the Hesabe iOS SDK keeps its list under a key of its own and in
+  /// another form.
+  static const _storageKey = 'com.hesabe.flutter.pendingPayments';
 
   static SharedPreferencesAsync get _store => SharedPreferencesAsync();
 
+  /// The last call still in flight, `null` when there is none. The list is one
+  /// string, read and written whole, and the store answers asynchronously. So
+  /// every call waits for the one before it: a payment tracked while another
+  /// is resolved is not lost between that call's read and its write.
+  static Future<void>? _inFlight;
+
+  static Future<T> _inTurn<T>(Future<T> Function() call) {
+    final before = _inFlight;
+    final result = before == null ? call() : before.then((_) => call());
+    final done = result.then<void>((_) {}, onError: (Object _) {});
+    _inFlight = done;
+    unawaited(
+      done.whenComplete(() {
+        if (identical(_inFlight, done)) _inFlight = null;
+      }),
+    );
+    return result;
+  }
+
   /// Payments still waiting for an outcome, oldest first.
-  static Future<List<PendingPayment>> all() async {
+  static Future<List<PendingPayment>> all() => _inTurn(_read);
+
+  static Future<List<PendingPayment>> _read() async {
     final Object? decoded;
     try {
       final text = await _store.getString(_storageKey);
@@ -83,29 +108,30 @@ abstract final class HesabePendingPayments {
   }
 
   /// Forgets a payment whose outcome is known.
-  static Future<void> resolve(String token) async {
-    final pending = await all();
+  static Future<void> resolve(String token) => _inTurn(() async {
+    final pending = await _read();
     await _write(pending.where((payment) => payment.token != token));
-  }
+  });
 
   /// Drops payments older than [olderThan], a week by default: a session does
   /// not stay payable for ever.
-  static Future<void> prune({
-    Duration olderThan = const Duration(days: 7),
-  }) async {
-    final cutoff = DateTime.now().subtract(olderThan);
-    final pending = await all();
-    await _write(pending.where((payment) => payment.startedAt.isAfter(cutoff)));
-  }
+  static Future<void> prune({Duration olderThan = const Duration(days: 7)}) =>
+      _inTurn(() async {
+        final cutoff = DateTime.now().subtract(olderThan);
+        final pending = await _read();
+        await _write(
+          pending.where((payment) => payment.startedAt.isAfter(cutoff)),
+        );
+      });
 
   /// Records a payment before its page opens. The checkout sheet and the
   /// Apple Pay button call it; an app does not.
   @internal
-  static Future<void> track(PendingPayment payment) async {
-    final pending = await all();
+  static Future<void> track(PendingPayment payment) => _inTurn(() async {
+    final pending = await _read();
     if (pending.any((known) => known.token == payment.token)) return;
     await _write([...pending, payment]);
-  }
+  });
 
   static Future<void> _write(Iterable<PendingPayment> pending) async {
     try {

@@ -497,6 +497,31 @@ void main() {
       expect(await tokens(), isEmpty);
     });
 
+    test('a payment tracked while another is resolved is kept', () async {
+      SharedPreferencesAsyncPlatform.instance = FakePreferences();
+      PendingPayment payment(String token) =>
+          PendingPayment(token: token, environment: HesabeEnvironment.sandbox);
+      Future<List<String>> tokens() async => [
+        for (final pending in await HesabePendingPayments.all()) pending.token,
+      ];
+
+      await HesabePendingPayments.track(payment('a1'));
+      // At launch `recoverPayments()` resolves the old payment while the
+      // customer starts a new one. Neither waits for the other.
+      await Future.wait([
+        HesabePendingPayments.resolve('a1'),
+        HesabePendingPayments.track(payment('b2')),
+        HesabePendingPayments.prune(),
+        HesabePendingPayments.track(payment('c3')),
+      ]);
+      expect(await tokens(), unorderedEquals(['b2', 'c3']));
+
+      // A read that starts after a write sees it.
+      final tracking = HesabePendingPayments.track(payment('d4'));
+      expect(await tokens(), contains('d4'));
+      await tracking;
+    });
+
     test('a store that cannot be reached is an empty list', () async {
       SharedPreferencesAsyncPlatform.instance = FakePreferences()
         ..isBroken = true;
