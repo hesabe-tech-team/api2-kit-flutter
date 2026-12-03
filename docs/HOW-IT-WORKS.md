@@ -170,22 +170,25 @@ Reaching `responseUrl` proves nothing, and the Apple Pay sheet says "Done" befor
 answers. So in every case the SDK asks Hesabe, with
 `GET api/transaction/enquire/<token>`:
 
-| What Hesabe has for the token | After a return | After Cancel |
-|---|---|---|
-| An attempt with status `SUCCESSFUL` | `PaymentPaid` | `PaymentPaid` |
-| An attempt with status `AUTHORIZED` and amount `0.000` | `PaymentCardSaved` | `PaymentCardSaved` |
-| An attempt with status `FAILED`, `CANCELLED` or `DECLINED` | `PaymentFailed` | `PaymentFailed` |
-| An attempt with any other status | `PaymentPending` | `PaymentPending` |
-| No transaction: HTTP 404 "Transaction not found" | `PaymentUnconfirmed`, with a `HesabeNoTransactionError` | `PaymentCanceled` |
-| No answer from Hesabe | `PaymentUnconfirmed` | `PaymentUnconfirmed` |
+| What Hesabe has for the token | After a return | After Cancel | After a page failed to load |
+|---|---|---|---|
+| An attempt with status `SUCCESSFUL` | `PaymentPaid` | `PaymentPaid` | `PaymentPaid` |
+| An attempt with status `AUTHORIZED` and amount `0.000` | `PaymentCardSaved` | `PaymentCardSaved` | `PaymentCardSaved` |
+| An attempt with status `FAILED`, `CANCELLED` or `DECLINED` | `PaymentFailed` | `PaymentFailed` | `PaymentFailed` |
+| An attempt with any other status | `PaymentPending` | `PaymentPending` | `PaymentPending` |
+| No transaction: HTTP 404 "Transaction not found" | `PaymentUnconfirmed`, with a `HesabeNoTransactionError` | `PaymentCanceled` | `PaymentNotStarted` when no page had been shown. `PaymentUnconfirmed`, with a `HesabeNoTransactionError`, when one had. |
+| No answer from Hesabe | `PaymentUnconfirmed` | `PaymentUnconfirmed` | `PaymentUnconfirmed` |
 
 - After a return a transaction is expected, so the lookup is repeated for about ten
   seconds while Hesabe records it: five lookups at most, after waits of 0, 1, 2, 3 and 4
   seconds, because Hesabe limits lookups.
 - After Cancel there is one lookup. A customer who paid and then tapped Cancel still gets
   `PaymentPaid`.
-- When the page failed to load and Hesabe has no transaction, the result is
-  `PaymentNotStarted`: nothing was paid.
+- When the first page fails to load there is one lookup. No page was shown, so no
+  transaction means `PaymentNotStarted`: nothing was paid.
+- When a page fails after one has been shown, the customer may have paid on it. The
+  payment is looked up as after a return, and no transaction is `PaymentUnconfirmed`, not
+  `PaymentNotStarted`. The token stays on the device for `recoverPayments()`.
 - A session Hesabe has recorded several attempts for is paid if any of them is.
 
 The statuses were read on the sandbox in December 2026: `SUCCESSFUL` for a paid KNET and

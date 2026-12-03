@@ -358,18 +358,22 @@ final class _CheckoutState extends State<_Checkout> {
     final outcome = await _pay(paying);
 
     _show(paying.covered(Status.loading(_strings.confirming)));
-    var result = switch (outcome) {
-      PageReturned() => await _client.settle(
-        token: details.token,
-        afterReturn: true,
-      ),
-      PageCanceled() || PageFailed() => await _client.settle(
-        token: details.token,
-        afterReturn: false,
-      ),
+    // A page that failed after the customer had been on one is looked up like
+    // a return. The payment may have been made there, so a transaction is
+    // waited for, and none found is "unconfirmed" with the token kept.
+    final expectsTransaction = switch (outcome) {
+      PageReturned() => true,
+      PageCanceled() => false,
+      PageFailed(:final afterFirstPage) => afterFirstPage,
     };
-    // No transaction at Hesabe means the page failed before anything was paid.
-    if (outcome is PageFailed && result is PaymentCanceled) {
+    var result = await _client.settle(
+      token: details.token,
+      afterReturn: expectsTransaction,
+    );
+    // No page was shown and Hesabe has no transaction: nothing was paid.
+    if (outcome is PageFailed &&
+        !outcome.afterFirstPage &&
+        result is PaymentCanceled) {
       result = PaymentResult.notStarted(outcome.error);
     }
 

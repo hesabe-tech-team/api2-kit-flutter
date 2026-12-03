@@ -24,6 +24,7 @@ void main() {
       File('test/fixtures/$name.json').readAsStringSync();
   final details = (200, fixture('checkout-details'));
   final paid = (200, fixture('enquiry-paid'));
+  final notFound = (404, fixture('enquiry-not-found'));
 
   late FakeWebViewPlatform webViews;
   late FakePreferences preferences;
@@ -153,7 +154,65 @@ void main() {
     expect(await pendingTokens(), isEmpty);
   });
 
-  group('An error that is not one of Hesabe\'s', () {
+  group('A page that fails to load', () {
+    const lost = HesabeError.connection('net::ERR_INTERNET_DISCONNECTED');
+
+    testWidgets('before any page has shown, is a payment not started', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      final results = await present(
+        tester,
+        sheet([details, notFound], log: requests),
+      );
+      webViews.page.fail();
+      await pumpFor(tester);
+
+      expect(results.single, const PaymentResult.notStarted(lost));
+      // The session's details, then one lookup.
+      expect(requests, hasLength(2));
+      expect(await pendingTokens(), isEmpty);
+    });
+
+    testWidgets('after a page has shown, is looked up like a return', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      final results = await present(
+        tester,
+        sheet([details, notFound], log: requests),
+      );
+      webViews.page.show(knetPage);
+      webViews.page.fail();
+      await pumpFor(tester, 2000);
+
+      expect(
+        results.single,
+        const PaymentResult.unconfirmed(HesabeError.noTransaction()),
+      );
+      // The session's details, then the five lookups of a return.
+      expect(requests, hasLength(6));
+      // Kept for `recoverPayments()`: the customer may have paid on the page.
+      expect(await pendingTokens(), [token]);
+    });
+
+    testWidgets('after a page has shown, finds a payment Hesabe is recording', (
+      tester,
+    ) async {
+      final results = await present(
+        tester,
+        sheet([details, notFound, notFound, paid]),
+      );
+      webViews.page.show(knetPage);
+      webViews.page.fail();
+      await pumpFor(tester, 2000);
+
+      expect(results.single, isA<PaymentPaid>());
+      expect(await pendingTokens(), isEmpty);
+    });
+  });
+
+  group("An error that is not one of Hesabe's", () {
     testWidgets('while the session is read, ends the checkout', (tester) async {
       final failing = sheet([StateError('not a HesabeError')]);
       final home = await pumpApp(tester);
@@ -200,7 +259,7 @@ void main() {
       expect(await pendingTokens(), [token]);
     });
 
-    testWidgets('from the device\'s store, does not hold the payment up', (
+    testWidgets("from the device's store, does not hold the payment up", (
       tester,
     ) async {
       preferences.isBroken = true;

@@ -258,8 +258,8 @@ them is exhaustive.
 | `PaymentFailed` | Hesabe recorded the attempt and it did not go through. | Offer to pay again with a new session. |
 | `PaymentPending` | Hesabe has the payment and has not settled it. | Do not charge again. Check later. |
 | `PaymentCanceled` | The customer closed the payment and Hesabe has no transaction. | Nothing was charged. |
-| `PaymentUnconfirmed` | The flow ended and Hesabe could not be asked. | The customer may have been charged. Check from your server. |
-| `PaymentNotStarted` | The session was refused or the page never loaded. | Nothing was charged. Create a new session. |
+| `PaymentUnconfirmed` | The flow ended and the SDK could not learn how: Hesabe could not be asked, or it had no transaction after a return or after a page that failed mid-payment. | The customer may have been charged. Check from your server. |
+| `PaymentNotStarted` | The session was refused, or the first page never loaded. | Nothing was charged. Create a new session. |
 
 Each has a constructor on `PaymentResult` too: `PaymentResult.paid(transaction)`,
 `PaymentResult.canceled()`.

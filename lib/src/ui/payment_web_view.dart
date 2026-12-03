@@ -31,9 +31,14 @@ final class PageCanceled extends PageOutcome {
 
 /// The page could not be loaded, or the connection dropped.
 final class PageFailed extends PageOutcome {
-  const PageFailed(this.error);
+  const PageFailed(this.error, {required this.afterFirstPage});
 
   final HesabeError error;
+
+  /// True when a page of the payment had been shown before this one failed.
+  /// The customer may have paid on it. A payment whose first page never
+  /// showed took no payment in the web view.
+  final bool afterFirstPage;
 }
 
 /// Shows Hesabe's payment page under the sheet's bar and reports when the
@@ -315,6 +320,7 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     _finish(
       PageFailed(
         HesabeError.rejected('the payment page answered HTTP $status'),
+        afterFirstPage: false,
       ),
     );
   }
@@ -327,13 +333,16 @@ final class PaymentWebViewState extends State<PaymentWebView> {
       if (error.domain == 'NSURLErrorDomain' && error.errorCode == -999) return;
       if (error.domain == 'WebKitErrorDomain' && error.errorCode == 102) return;
     }
-    if (error.errorType == WebResourceErrorType.webContentProcessTerminated) {
-      _finish(
-        const PageFailed(HesabeError.connection('the payment page stopped')),
-      );
-      return;
-    }
-    _finish(PageFailed(HesabeError.connection(error.description)));
+    final description =
+        error.errorType == WebResourceErrorType.webContentProcessTerminated
+        ? 'the payment page stopped'
+        : error.description;
+    _finish(
+      PageFailed(
+        HesabeError.connection(description),
+        afterFirstPage: _hasShownPage,
+      ),
+    );
   }
 
   @override
