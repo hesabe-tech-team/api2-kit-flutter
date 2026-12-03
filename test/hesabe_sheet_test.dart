@@ -29,10 +29,11 @@ void main() {
 
   late FakeWebViewPlatform webViews;
   late FakePreferences preferences;
+  late FakeUrlLauncher launcher;
 
   setUp(() {
     WebViewPlatform.instance = webViews = FakeWebViewPlatform();
-    UrlLauncherPlatform.instance = FakeUrlLauncher();
+    UrlLauncherPlatform.instance = launcher = FakeUrlLauncher();
     SharedPreferencesAsyncPlatform.instance = preferences = FakePreferences();
   });
 
@@ -153,6 +154,29 @@ void main() {
     expect(requests.last.path, '/api/transaction/enquire/$token');
     expect(webViews.page.loaded.last.toString(), 'about:blank');
     expect(await pendingTokens(), isEmpty);
+  });
+
+  testWidgets("a return URL with a scheme of the app's own ends the payment", (
+    tester,
+  ) async {
+    final results = await present(
+      tester,
+      sheet([
+        details,
+        paid,
+      ], returnURLs: ReturnURLs(Uri.parse('myapp://hesabe/return'))),
+    );
+    webViews.page.show(knetPage);
+
+    expect(
+      await webViews.page.request('myapp://hesabe/return?data=9e5a'),
+      NavigationDecision.prevent,
+    );
+    await pumpFor(tester, 2000);
+
+    expect(results.single, isA<PaymentPaid>());
+    // It is the end of the flow, not a link for the system.
+    expect(launcher.launched, isEmpty);
   });
 
   group('A sheet the app takes off screen', () {

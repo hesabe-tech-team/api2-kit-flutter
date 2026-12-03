@@ -246,6 +246,14 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     }
     final uri = Uri.tryParse(request.url);
     if (uri == null) return NavigationDecision.navigate;
+
+    // The return URL is looked for first, whatever its scheme: an app may
+    // return to a link of its own, and that is the end of the flow, not a
+    // link for the system. It is never loaded: a slow or missing page on the
+    // merchant's site must not strand a customer who has paid.
+    if (request.isMainFrame && _endIfReturn(request.url)) {
+      return NavigationDecision.prevent;
+    }
     final scheme = uri.scheme.toLowerCase();
 
     // KNET and several issuers hand 3-D Secure to a banking app over a custom
@@ -262,9 +270,6 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     }
 
     if (request.isMainFrame) {
-      // The return URL is never loaded: a slow or missing page on the
-      // merchant's site must not strand a customer who has paid.
-      if (_endIfReturn(request.url)) return NavigationDecision.prevent;
       _mainFrameURLs.add(request.url);
       _isReloading = defaultTargetPlatform == TargetPlatform.android;
     }
