@@ -84,7 +84,9 @@ final class _ApplePayWebButtonState extends State<ApplePayWebButton> {
     // runJavaScript: each adds a user script or evaluates one, and WebKit
     // then switches Apple Pay off in this web view.
     _controller = WebViewController.fromPlatformCreationParams(
-      WebKitWebViewControllerCreationParams(),
+      WebViewPlatform.instance is WebKitWebViewPlatform
+          ? WebKitWebViewControllerCreationParams()
+          : const PlatformWebViewControllerCreationParams(),
     );
     _controller.setNavigationDelegate(
       NavigationDelegate(

@@ -18,7 +18,8 @@ sealed class _Busy {
   const _Busy();
 }
 
-/// From the tap on a pay button until that payment has a result.
+/// From the tap on a pay button, or from the authorisation in the Apple Pay
+/// sheet, until that payment has a result.
 final class _Paying extends _Busy {
   const _Paying(this.flow);
 
@@ -292,7 +293,13 @@ final class _CheckoutViewState extends State<CheckoutView> {
       configuration: Config.hesabe,
       method: Config.applePayMethod,
       cornerRadius: 0,
+      // From here to the result the order must not change: a new quantity
+      // replaces the button, and with it the session being paid.
+      onProcessing: () =>
+          setState(() => _busy = const _Paying(PaymentFlow.applePay())),
       onResult: (result) {
+        if (!mounted) return;
+        setState(() => _busy = null);
         _show(
           PaymentRecord.result(
             result,

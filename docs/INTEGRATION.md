@@ -456,6 +456,9 @@ HesabeApplePayButton(
 - The button shows a stand-in while the page loads, "Processing" while Hesabe charges,
   and "Try again" with the reason when it cannot start.
 - Closing the Apple Pay sheet is not a result. The button stays ready.
+- `onProcessing` is called when the customer has authorised the payment and Hesabe is
+  taking it. Keep the customer from changing the order until `onResult` follows. The
+  result is reported even when the button was removed from the screen in between.
 - A session is single use. Give the button a new session, and a new `key`, for the next
   payment. This is the example's button:
 
@@ -466,7 +469,13 @@ return HesabeApplePayButton(
   configuration: Config.hesabe,
   method: Config.applePayMethod,
   cornerRadius: 0,
+  // From here to the result the order must not change: a new quantity
+  // replaces the button, and with it the session being paid.
+  onProcessing: () =>
+      setState(() => _busy = const _Paying(PaymentFlow.applePay())),
   onResult: (result) {
+    if (!mounted) return;
+    setState(() => _busy = null);
     _show(
       PaymentRecord.result(
         result,

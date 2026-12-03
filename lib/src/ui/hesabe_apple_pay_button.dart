@@ -66,6 +66,11 @@ final class HesabeApplePayButton extends StatefulWidget {
   /// [onResult] is called once, after Hesabe has been asked how the payment
   /// ended. Closing the Apple Pay sheet is not a result: the button stays
   /// ready.
+  ///
+  /// [onProcessing] is called when the customer has authorised the payment
+  /// and Hesabe is taking it. [onResult] follows, also for a button that was
+  /// removed from the screen in between. Until it does, keep the customer
+  /// from changing the order.
   const HesabeApplePayButton({
     super.key,
     required this.session,
@@ -76,6 +81,7 @@ final class HesabeApplePayButton extends StatefulWidget {
     this.cornerRadius = 8,
     this.height = 50,
     this.strings,
+    this.onProcessing,
     required this.onResult,
   });
 
@@ -89,6 +95,7 @@ final class HesabeApplePayButton extends StatefulWidget {
 
   /// English or Arabic by the device language when left out.
   final HesabeStrings? strings;
+  final VoidCallback? onProcessing;
   final ValueChanged<PaymentResult> onResult;
 
   /// The hosted page with this payment's settings in the fragment. Browsers
@@ -174,6 +181,9 @@ final class _HesabeApplePayButtonState extends State<HesabeApplePayButton> {
   @override
   void dispose() {
     _timeout?.cancel();
+    // Removed from the screen while Hesabe charges. The card may have been
+    // charged, so Hesabe is still asked and the result is still reported.
+    if (_phase == _Phase.processing) unawaited(_settle());
     super.dispose();
   }
 
@@ -242,6 +252,7 @@ final class _HesabeApplePayButtonState extends State<HesabeApplePayButton> {
         _fail(message);
       case ApplePayProcessing():
         setState(() => _phase = _Phase.processing);
+        widget.onProcessing?.call();
         final token = _token;
         if (token == null) return;
         unawaited(
@@ -267,6 +278,8 @@ final class _HesabeApplePayButtonState extends State<HesabeApplePayButton> {
     if (_phase != _Phase.processing || token == null) return;
     _token = null;
     _timeout?.cancel();
+    // Read now: the button may be off the screen when Hesabe answers.
+    final onResult = widget.onResult;
     final result = await _client.settle(token: token, afterReturn: true);
     switch (result) {
       case PaymentPaid() || PaymentCardSaved() || PaymentFailed():
@@ -278,7 +291,7 @@ final class _HesabeApplePayButtonState extends State<HesabeApplePayButton> {
         break; // left for recoverPayments() at the next launch
     }
     if (mounted) setState(() => _phase = _Phase.done);
-    widget.onResult(result);
+    onResult(result);
   }
 
   @override

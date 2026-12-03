@@ -286,6 +286,8 @@ Android the widget takes its room and draws nothing.
   stops. The button stays ready for another tap.
 - If Hesabe has not come back 45 seconds after the customer authorised, the SDK asks
   Hesabe anyway and reports what it finds.
+- A button the app removes from the screen while Hesabe charges still asks Hesabe and
+  still calls `onResult`. `onProcessing` tells the app when that stretch begins.
 - The SDK reads everything off navigations and injects no script into the page. WebKit
   turns Apple Pay off in a web view the app has injected script into.
 - The plugin's switch that keeps a page from zooming is a user script, so the app does

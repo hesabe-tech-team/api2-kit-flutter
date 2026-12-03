@@ -269,6 +269,9 @@ final configuration = HesabeConfiguration(
 - `type` is the wording (`plain`, `buy`, `checkout`, `book`, `subscribe`, `donate`,
   `order`). `style` is `automatic`, `black`, `white` or `whiteOutline`.
 - Closing the Apple Pay sheet is not a result. The button stays ready.
+- `onProcessing` is called when the customer has authorised the payment and Hesabe is
+  taking it. Keep the customer from changing the order until `onResult` follows, as the
+  example does. The result is reported even when the button was removed in between.
 - Apple Pay is tested on production with a small amount: Apple Pay test cards do not work
   on Hesabe's sandbox at the time of writing (Hesabe, November 2026).
 
