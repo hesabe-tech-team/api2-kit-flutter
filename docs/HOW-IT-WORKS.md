@@ -308,7 +308,9 @@ sheet. It is built on the `webview_flutter` plugin. An app that draws its own sc
   SDK loads `about:blank`, which abandons the navigation in flight.
 - **Hand off to banking apps.** KNET and several issuers send the customer to a banking
   app over a custom URL scheme. A web view drops those, or shows an error page. The SDK
-  opens them with the system, through `url_launcher`.
+  opens them with the system, through `url_launcher`. A link the system does not take
+  leaves the customer on the page it was on. A `file:` or `content:` link is never
+  opened, in the web view or outside it.
 - **Open popups in place.** Some 3-D Secure pages open with `target="_blank"`. The page
   loads in the same view.
 - **Ask for the mobile page.** An iPad web view asks for desktop pages by default, and

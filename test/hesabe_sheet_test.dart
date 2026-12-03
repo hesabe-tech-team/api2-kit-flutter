@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hesabe/hesabe_ui.dart';
@@ -177,6 +178,104 @@ void main() {
     expect(results.single, isA<PaymentPaid>());
     // It is the end of the flow, not a link for the system.
     expect(launcher.launched, isEmpty);
+  });
+
+  group('A link the web view cannot load', () {
+    const withFallback =
+        'intent://pay/123#Intent;scheme=bank;package=com.example.bank;'
+        'S.browser_fallback_url=https%3A%2F%2Fexample.com%2Fget-the-app;end';
+
+    /// A checkout with KNET's page on screen.
+    Future<FakeWebViewController> paying(WidgetTester tester) async {
+      await present(tester, sheet([details, notFound]));
+      webViews.page.show(knetPage);
+      return webViews.page;
+    }
+
+    /// Leaves by Cancel, so no checkout is on screen for the next test.
+    Future<void> leave(WidgetTester tester) async {
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await pumpFor(tester);
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('is handed to the system', (tester) async {
+      final page = await paying(tester);
+
+      expect(await page.request('bank://pay/123'), NavigationDecision.prevent);
+      expect(await page.request(withFallback), NavigationDecision.prevent);
+      await tester.pump();
+
+      expect(launcher.launched, ['bank://pay/123', 'bank://pay/123']);
+      // An app took both, so the fallback page was not opened.
+      expect(page.loaded, hasLength(1));
+      await leave(tester);
+    });
+
+    testWidgets('opens its fallback page in place when no app takes it', (
+      tester,
+    ) async {
+      final page = await paying(tester);
+      launcher.opens = false;
+
+      expect(await page.request(withFallback), NavigationDecision.prevent);
+      await tester.pump();
+
+      expect(page.loaded.last.toString(), 'https://example.com/get-the-app');
+      await leave(tester);
+    });
+
+    testWidgets('that the system fails on does not throw into the app', (
+      tester,
+    ) async {
+      final page = await paying(tester);
+
+      for (final error in [
+        PlatformException(code: 'ACTIVITY_NOT_FOUND'),
+        MissingPluginException(),
+        ArgumentError('not a link'),
+      ]) {
+        launcher.error = error;
+        expect(await page.request('bank://pay'), NavigationDecision.prevent);
+        expect(await page.request(withFallback), NavigationDecision.prevent);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$error');
+      }
+      // The intent's fallback page still opened.
+      expect(page.loaded.last.toString(), 'https://example.com/get-the-app');
+      await leave(tester);
+    });
+
+    testWidgets('into the device is refused', (tester) async {
+      final page = await paying(tester);
+
+      for (final link in [
+        'file:///data/data/com.example/shared_prefs/keys.xml',
+        'content://com.example.provider/accounts',
+        'intent:///sdcard/x#Intent;scheme=file;end',
+        'intent://com.example.provider/x#Intent;scheme=content;end',
+      ]) {
+        expect(
+          await page.request(link),
+          NavigationDecision.prevent,
+          reason: link,
+        );
+        // A frame is not taken there either.
+        expect(
+          await page.request(link, isMainFrame: false),
+          link.startsWith('intent:')
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          reason: link,
+        );
+      }
+      await tester.pump();
+
+      expect(launcher.launched, isEmpty);
+      expect(page.loaded, hasLength(1));
+      await leave(tester);
+    });
   });
 
   group('A sheet the app takes off screen', () {

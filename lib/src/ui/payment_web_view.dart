@@ -155,20 +155,33 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   }
 
   Future<void> _load() async {
-    // Android's web view runs no script until told to. This is a setting, not
-    // an injected script.
-    await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-    if (!mounted) return;
-    final background = SheetTheme.of(context).background;
-    final agent = _tabletUserAgent();
-    if (agent != null) await _controller.setUserAgent(agent);
-    // Hesabe's card form has a transparent page around the fields, so the
-    // sheet's background shows through in light and dark mode.
-    await _controller.setBackgroundColor(background);
-    // The flow can end while the web view is set up: Cancel, or a sheet the
-    // app took off screen.
-    if (_hasFinished) return;
-    await _controller.loadRequest(widget.pageURL);
+    try {
+      // Android's web view runs no script until told to. This is a setting,
+      // not an injected script.
+      await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      if (!mounted) return;
+      final background = SheetTheme.of(context).background;
+      final agent = _tabletUserAgent();
+      if (agent != null) await _controller.setUserAgent(agent);
+      // Hesabe's card form has a transparent page around the fields, so the
+      // sheet's background shows through in light and dark mode.
+      await _controller.setBackgroundColor(background);
+      // The flow can end while the web view is set up: Cancel, or a sheet the
+      // app took off screen.
+      if (_hasFinished) return;
+      await _controller.loadRequest(widget.pageURL);
+    } catch (error) {
+      // A web view that cannot be set up shows no page. Without this the
+      // loader would stay until the customer cancelled.
+      _finish(
+        PageFailed(
+          HesabeError.connection(
+            'the payment page could not be opened (${error.runtimeType})',
+          ),
+          afterFirstPage: false,
+        ),
+      );
+    }
   }
 
   /// An iPad web view asks for desktop pages by default, with a Macintosh
@@ -225,7 +238,9 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   /// The plugin has no stopLoading. A new navigation abandons the one in
   /// flight, so nothing of the page keeps loading under the cover, or after
   /// the sheet has gone.
-  void _leave() => unawaited(_controller.loadRequest(Uri.parse(_blank)));
+  void _leave() => unawaited(
+    _controller.loadRequest(Uri.parse(_blank)).catchError((Object _) {}),
+  );
 
   /// Every navigation callback funnels through here, so they cannot disagree.
   bool _endIfReturn(String? url) {
@@ -261,6 +276,11 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     // customer is left on a dead page. Frames keep their about:, blob: and
     // data: documents.
     if (scheme != 'http' && scheme != 'https') {
+      // A payment page is never taken to a file or to an app's data on the
+      // device, in the web view or outside it.
+      if (scheme == 'file' || scheme == 'content') {
+        return NavigationDecision.prevent;
+      }
       if (!request.isMainFrame ||
           const {'', 'about', 'blob', 'data', 'javascript'}.contains(scheme)) {
         return NavigationDecision.navigate;
@@ -277,22 +297,27 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   }
 
   /// Hands a link to the system: a banking app's scheme, `tel:`, `mailto:`.
+  /// Nothing in it throws. The link is whatever a page wrote, nobody awaits
+  /// the call, and a link that goes nowhere leaves the customer on the page
+  /// it was on.
   Future<void> _openOutside(String url) async {
-    final intent = _IntentLink.parse(url);
-    final target = intent == null ? Uri.parse(url) : intent.target;
+    final link = OutsideLink.parse(url);
     var opened = false;
-    if (target != null) {
+    if (link.target case final target?) {
       try {
         opened = await launchUrl(target, mode: LaunchMode.externalApplication);
-      } on PlatformException {
-        // No app on the device takes the link.
+      } catch (_) {
+        // No app on the device takes the link, or the system refused it.
       }
     }
     // An Android intent link may name a web page for a device without the
     // app. It opens in place.
-    final fallback = intent?.fallback;
-    if (!opened && fallback != null && !_hasFinished) {
+    final fallback = link.fallback;
+    if (opened || fallback == null || _hasFinished) return;
+    try {
       await _controller.loadRequest(fallback);
+    } catch (_) {
+      // The web view did not take the page.
     }
   }
 
@@ -402,26 +427,27 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   }
 }
 
-/// An Android intent link, such as
-/// `intent://pay/123#Intent;scheme=bank;package=com.example.bank;end`. It may
-/// carry `S.browser_fallback_url`, a web page for a device without the app.
+/// A link the web view cannot load, as the system is asked to open it: a
+/// banking app's scheme, `tel:`, `mailto:`, or an Android intent link.
 ///
-/// `url_launcher` opens plain links only. The link is rebuilt with its real
-/// scheme, `bank://pay/123`; the package, the action and the extras the
-/// intent names are not passed on.
-final class _IntentLink {
-  const _IntentLink({required this.target, required this.fallback});
+/// An intent link, such as
+/// `intent://pay/123#Intent;scheme=bank;package=com.example.bank;end`, is
+/// rebuilt with the scheme it names, `bank://pay/123`: `url_launcher` opens
+/// plain links only. The package, the action and the extras the intent names
+/// are not passed on. It may carry `S.browser_fallback_url`, a web page for a
+/// device without the app.
+@visibleForTesting
+final class OutsideLink {
+  const OutsideLink._({this.target, this.fallback});
 
-  /// The link with the scheme the intent names. `null` when it names none.
-  final Uri? target;
-
-  /// The web page for a device without the app, when the intent names one.
-  final Uri? fallback;
-
-  static _IntentLink? parse(String url) {
-    if (!url.toLowerCase().startsWith('intent:')) return null;
+  /// Reads a link as a page wrote it. It never throws: a page can write
+  /// anything.
+  factory OutsideLink.parse(String url) {
+    if (!url.toLowerCase().startsWith('intent:')) {
+      return OutsideLink._(target: _allowed(Uri.tryParse(url)));
+    }
     final marker = url.indexOf('#Intent;');
-    if (marker < 0) return const _IntentLink(target: null, fallback: null);
+    if (marker < 0) return const OutsideLink._();
 
     final fields = <String, String>{};
     for (final field in url.substring(marker + 8).split(';')) {
@@ -433,15 +459,56 @@ final class _IntentLink {
 
     final scheme = fields['scheme'];
     final rest = url.substring('intent:'.length, marker);
-    final page = fields['S.browser_fallback_url'];
-    final fallback = page == null
-        ? null
-        : Uri.tryParse(Uri.decodeComponent(page));
-    return _IntentLink(
-      target: scheme == null ? null : Uri.tryParse('$scheme:$rest'),
-      fallback: fallback != null && fallback.isScheme('https')
+    final fallback = _decoded(fields['S.browser_fallback_url']);
+    return OutsideLink._(
+      target: scheme == null ? null : _allowed(Uri.tryParse('$scheme:$rest')),
+      fallback:
+          fallback != null &&
+              fallback.isScheme('https') &&
+              fallback.hasAuthority
           ? fallback
           : null,
     );
+  }
+
+  /// The link to hand to the system. `null` when there is none: the link
+  /// cannot be read, an intent names no scheme, or the scheme is one of
+  /// [refusedSchemes].
+  final Uri? target;
+
+  /// The https page to open in place when no app takes the link. Only an
+  /// intent link names one.
+  final Uri? fallback;
+
+  /// Schemes a payment page never sends the customer to. They name files and
+  /// data on the device, script, or another intent, not an app that takes a
+  /// payment.
+  static const refusedSchemes = {
+    'file',
+    'content',
+    'javascript',
+    'data',
+    'blob',
+    'about',
+    'intent',
+    'android-app',
+  };
+
+  static Uri? _allowed(Uri? link) =>
+      link == null ||
+          link.scheme.isEmpty ||
+          refusedSchemes.contains(link.scheme.toLowerCase())
+      ? null
+      : link;
+
+  /// The fallback page is percent-encoded inside the intent, and a stray `%`
+  /// in it cannot be decoded.
+  static Uri? _decoded(String? encoded) {
+    if (encoded == null) return null;
+    try {
+      return Uri.tryParse(Uri.decodeComponent(encoded));
+    } catch (_) {
+      return null;
+    }
   }
 }
