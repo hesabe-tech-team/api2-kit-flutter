@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -46,6 +45,7 @@ final class PageFailed extends PageOutcome {
 final class PaymentWebView extends StatefulWidget {
   const PaymentWebView({
     super.key,
+    required this.controller,
     required this.pageURL,
     required this.returnURLs,
     required this.title,
@@ -56,6 +56,9 @@ final class PaymentWebView extends StatefulWidget {
     this.cover,
   });
 
+  /// The web view, from [makeController]. The sheet keeps it, so it can clear
+  /// what the pages stored after this widget has gone.
+  final WebViewController controller;
   final Uri pageURL;
   final ReturnURLs returnURLs;
   final String? title;
@@ -65,7 +68,7 @@ final class PaymentWebView extends StatefulWidget {
   /// "Connecting to KNET…".
   final String loadingMessage;
 
-  /// Whether cookies, cache and local storage are cleared when the page goes.
+  /// Whether what earlier pages stored is cleared before this page opens.
   final bool clearsWebData;
 
   /// Called once, with how the flow ended.
@@ -76,13 +79,50 @@ final class PaymentWebView extends StatefulWidget {
   /// is paying.
   final Status? cover;
 
+  /// A web view for one payment.
+  static WebViewController makeController() =>
+      WebViewController.fromPlatformCreationParams(
+        WebViewPlatform.instance is WebKitWebViewPlatform
+            ? WebKitWebViewControllerCreationParams(
+                allowsInlineMediaPlayback: true,
+              )
+            : const PlatformWebViewControllerCreationParams(),
+      );
+
+  /// Clears cookies, the HTTP cache and local storage.
+  ///
+  /// The Hesabe iOS SDK gives each payment a store that is never written to
+  /// disk. The plugin has no such store on either platform: every web view
+  /// of the app shares one, on disk. So what a payment's pages store is
+  /// cleared before the payment and after it, and with it what the app's
+  /// other web views stored.
+  ///
+  /// It never throws, and it gives up after five seconds: the result of a
+  /// payment does not wait on it for longer.
+  static Future<void> clearWebData(WebViewController controller) async {
+    Future<void> attempt(Future<void> Function() clear) async {
+      try {
+        await clear();
+      } catch (_) {
+        // That part of the store stays as it was.
+      }
+    }
+
+    await Future.wait([
+      attempt(() => WebViewCookieManager().clearCookies()),
+      attempt(controller.clearCache),
+      attempt(controller.clearLocalStorage),
+    ]).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+  }
+
   @override
   State<PaymentWebView> createState() => PaymentWebViewState();
 }
 
 final class PaymentWebViewState extends State<PaymentWebView> {
-  late final WebViewController _controller;
   static const _blank = 'about:blank';
+
+  WebViewController get _controller => widget.controller;
 
   bool _hasFinished = false;
 
@@ -121,7 +161,6 @@ final class PaymentWebViewState extends State<PaymentWebView> {
   void initState() {
     super.initState();
     _mainFrameURLs.add(_address(widget.pageURL.toString()));
-    _controller = _makeController();
     unawaited(_load());
   }
 
@@ -134,37 +173,25 @@ final class PaymentWebViewState extends State<PaymentWebView> {
       _hasFinished = true;
       _leave();
     }
-    if (widget.clearsWebData) unawaited(_clearWebData(_controller));
     super.dispose();
-  }
-
-  WebViewController _makeController() {
-    // No JavaScript channel, no console forwarding, no zoom setting and no
-    // runJavaScript anywhere in this class: on iOS each of them adds a user
-    // script or evaluates one, and WebKit switches Apple Pay off in a web
-    // view the app has injected script into.
-    final controller = WebViewController.fromPlatformCreationParams(
-      WebViewPlatform.instance is WebKitWebViewPlatform
-          ? WebKitWebViewControllerCreationParams(
-              allowsInlineMediaPlayback: true,
-            )
-          : const PlatformWebViewControllerCreationParams(),
-    );
-    controller.setNavigationDelegate(
-      NavigationDelegate(
-        onNavigationRequest: _decide,
-        onPageStarted: _pageStarted,
-        onUrlChange: (change) => _urlChanged(change.url),
-        onPageFinished: _pageFinished,
-        onHttpError: _httpError,
-        onWebResourceError: _resourceError,
-      ),
-    );
-    return controller;
   }
 
   Future<void> _load() async {
     try {
+      // No JavaScript channel, no console forwarding, no zoom setting and no
+      // runJavaScript anywhere in this class: on iOS each of them adds a
+      // user script or evaluates one, and WebKit switches Apple Pay off in a
+      // web view the app has injected script into.
+      await _controller.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: _decide,
+          onPageStarted: _pageStarted,
+          onUrlChange: (change) => _urlChanged(change.url),
+          onPageFinished: _pageFinished,
+          onHttpError: _httpError,
+          onWebResourceError: _resourceError,
+        ),
+      );
       // Android's web view runs no script until told to. This is a setting,
       // not an injected script.
       await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -175,6 +202,9 @@ final class PaymentWebViewState extends State<PaymentWebView> {
       // Hesabe's card form has a transparent page around the fields, so the
       // sheet's background shows through in light and dark mode.
       await _controller.setBackgroundColor(background);
+      // An app that was closed in the middle of a payment never cleared what
+      // that payment's pages stored. It does not outlive this one.
+      if (widget.clearsWebData) await PaymentWebView.clearWebData(_controller);
       // The flow can end while the web view is set up: Cancel, or a sheet the
       // app took off screen.
       if (_hasFinished) return;
@@ -213,19 +243,6 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     ].join('_');
     return 'Mozilla/5.0 (iPad; CPU OS $system like Mac OS X) '
         'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
-  }
-
-  /// Card entry and gateway cookies must not outlive the payment inside the
-  /// app. The plugin has no store of the web view's own to throw away, so the
-  /// one store all of the app's web views share is cleared.
-  static Future<void> _clearWebData(WebViewController controller) async {
-    try {
-      await WebViewCookieManager().clearCookies();
-      await controller.clearCache();
-      await controller.clearLocalStorage();
-    } on PlatformException {
-      // The web view is already gone. There is nothing left to clear it with.
-    }
   }
 
   // Outcome

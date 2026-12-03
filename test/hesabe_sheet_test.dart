@@ -180,6 +180,83 @@ void main() {
     expect(launcher.launched, isEmpty);
   });
 
+  group('What the pages stored', () {
+    const everything = ['clear cookies', 'clear cache', 'clear localStorage'];
+    const payment =
+        'load https://sandbox.hesabe.com/payment?data=$hex&paymentType=1';
+
+    testWidgets('is cleared before the page opens and before the result', (
+      tester,
+    ) async {
+      final results = await present(tester, sheet([details, paid]));
+      // What an app that was closed mid-payment left is gone before the page
+      // is asked for.
+      expect(webViews.log.sublist(0, 3), unorderedEquals(everything));
+      expect(webViews.log.sublist(3), [payment]);
+
+      webViews.page.show(knetPage);
+      final cleared = webViews.clearing = Completer<void>();
+      await webViews.page.request('$returnURL?data=9e5a');
+      await pumpFor(tester, 2000);
+      // Hesabe has answered and the outcome has had its moment on screen.
+      // The result still waits for the clearing.
+      expect(results, isEmpty);
+
+      cleared.complete();
+      await pumpFor(tester);
+      expect(results.single, isA<PaymentPaid>());
+      expect(webViews.log.sublist(4, 5), ['load about:blank']);
+      expect(webViews.log.sublist(5), unorderedEquals(everything));
+    });
+
+    testWidgets('does not hold the result for longer than five seconds', (
+      tester,
+    ) async {
+      final results = await present(tester, sheet([details, paid]));
+      webViews.page.show(knetPage);
+      webViews.clearing = Completer<void>();
+      await webViews.page.request('$returnURL?data=9e5a');
+
+      await pumpFor(tester, 4500);
+      expect(results, isEmpty);
+      await pumpFor(tester, 1500);
+      expect(results.single, isA<PaymentPaid>());
+    });
+
+    testWidgets('is cleared for a sheet the app took off screen', (
+      tester,
+    ) async {
+      final home = await pumpApp(tester);
+      final results = await present(
+        tester,
+        sheet([details, notFound]),
+        from: home,
+      );
+      webViews.page.show(knetPage);
+      webViews.log.clear();
+
+      Navigator.of(home).pop();
+      await pumpFor(tester);
+
+      expect(results.single, const PaymentResult.canceled());
+      expect(webViews.log.first, 'load about:blank');
+      expect(webViews.log.sublist(1), unorderedEquals(everything));
+    });
+
+    testWidgets('stays when clearsWebData is off', (tester) async {
+      final results = await present(
+        tester,
+        sheet([details, paid], clearsWebData: false),
+      );
+      webViews.page.show(knetPage);
+      await webViews.page.request('$returnURL?data=9e5a');
+      await pumpFor(tester, 2000);
+
+      expect(results.single, isA<PaymentPaid>());
+      expect(webViews.log, [payment, 'load about:blank']);
+    });
+  });
+
   group('A link the web view cannot load', () {
     const withFallback =
         'intent://pay/123#Intent;scheme=bank;package=com.example.bank;'

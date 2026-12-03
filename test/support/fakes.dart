@@ -18,8 +18,16 @@ final class FakeWebViewPlatform extends WebViewPlatform {
   /// `clear localStorage`.
   final log = <String>[];
 
+  /// While set, every clearing waits for it.
+  Completer<void>? clearing;
+
   /// The web view opened last.
   FakeWebViewController get page => controllers.last;
+
+  Future<void> _clear(String what) async {
+    await clearing?.future;
+    log.add('clear $what');
+  }
 
   @override
   PlatformWebViewController createPlatformWebViewController(
@@ -81,11 +89,10 @@ final class FakeWebViewController extends PlatformWebViewController {
   Future<void> setOverScrollMode(WebViewOverScrollMode mode) async {}
 
   @override
-  Future<void> clearCache() async => _platform.log.add('clear cache');
+  Future<void> clearCache() => _platform._clear('cache');
 
   @override
-  Future<void> clearLocalStorage() async =>
-      _platform.log.add('clear localStorage');
+  Future<void> clearLocalStorage() => _platform._clear('localStorage');
 
   // What the web view tells the SDK
 
@@ -178,7 +185,7 @@ final class _FakeCookieManager extends PlatformWebViewCookieManager {
 
   @override
   Future<bool> clearCookies() async {
-    _platform.log.add('clear cookies');
+    await _platform._clear('cookies');
     return true;
   }
 }

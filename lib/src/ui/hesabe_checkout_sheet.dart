@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../checkout_details.dart';
 import '../hesabe_client.dart';
@@ -178,18 +179,21 @@ final class _Choosing extends _Stage {
 
 final class _Paying extends _Stage {
   const _Paying({
+    required this.webView,
     required this.pageURL,
     required this.title,
     required this.loadingMessage,
     this.cover,
   });
 
+  final WebViewController webView;
   final Uri pageURL;
   final String? title;
   final String loadingMessage;
   final Status? cover;
 
   _Paying covered(Status cover) => _Paying(
+    webView: webView,
     pageURL: pageURL,
     title: title,
     loadingMessage: loadingMessage,
@@ -234,6 +238,11 @@ final class _CheckoutState extends State<_Checkout> {
   /// True from the moment the payment page is asked for. From then on money
   /// can move, so nothing ends the checkout as "not started".
   bool _hasOpenedPage = false;
+
+  /// The payment page's web view, once there is one. It outlives its widget,
+  /// so what the pages stored can be cleared after the sheet has gone.
+  WebViewController? _webView;
+  Future<void>? _cleared;
 
   HesabeConfiguration get _configuration => widget.sheet.configuration;
   HesabeStrings get _strings => widget.sheet.strings;
@@ -288,8 +297,20 @@ final class _CheckoutState extends State<_Checkout> {
       return _hasOpenedPage
           ? PaymentResult.unconfirmed(error)
           : PaymentResult.notStarted(error);
+    } finally {
+      // The result is handed over only when the clearing is done, so it
+      // cannot run into the next payment.
+      await _clearWebData();
     }
   }
+
+  /// Clears what the payment's pages stored in the web views' store. It runs
+  /// once, however often it is asked for.
+  Future<void> _clearWebData() => _cleared ??= () async {
+    final webView = _webView;
+    if (webView == null || !_configuration.clearsWebData) return;
+    await PaymentWebView.clearWebData(webView);
+  }();
 
   Future<PaymentResult> _flow() async {
     final (details, ended) = await _read();
@@ -345,18 +366,30 @@ final class _CheckoutState extends State<_Checkout> {
     final usesCardForm =
         details.isCardVerification ||
         (method != null && details.usesCardForm(method));
-    final paying = _Paying(
-      pageURL: usesCardForm
-          ? _client.cardFormURL(widget.session, language: _strings.languageCode)
-          : _client.paymentURL(widget.session, method: method),
-      title: details.isCardVerification
-          ? _strings.addCard
-          : _configuration.merchantDisplayName ?? method?.displayName,
-      loadingMessage: _strings.opening(method, inCardForm: usesCardForm),
-    );
-    final outcome = await _pay(paying);
+    // The app can take the sheet off screen while the token is written down.
+    // No page opens then, and the checkout ends the way Cancel ends it.
+    final outcome = _isGone
+        ? const PageCanceled()
+        : await _pay(
+            _Paying(
+              webView: PaymentWebView.makeController(),
+              pageURL: usesCardForm
+                  ? _client.cardFormURL(
+                      widget.session,
+                      language: _strings.languageCode,
+                    )
+                  : _client.paymentURL(widget.session, method: method),
+              title: details.isCardVerification
+                  ? _strings.addCard
+                  : _configuration.merchantDisplayName ?? method?.displayName,
+              loadingMessage: _strings.opening(
+                method,
+                inCardForm: usesCardForm,
+              ),
+            ),
+          );
 
-    _show(paying.covered(Status.loading(_strings.confirming)));
+    _cover(Status.loading(_strings.confirming));
     // A page that failed after the customer had been on one is looked up like
     // a return. The payment may have been made there, so a transaction is
     // waited for, and none found is "unconfirmed" with the token kept.
@@ -387,17 +420,25 @@ final class _CheckoutState extends State<_Checkout> {
         break; // left for recoverPayments() at the next launch
     }
 
+    // Cleared while the outcome is on screen, so it costs the customer no
+    // time.
+    unawaited(_clearWebData());
     final summary = _strings.summary(result);
     if (summary != null && mounted && !_isGone) {
       // The settled outcome stays for a moment before the sheet closes.
-      _show(
-        paying.covered(
-          Status.result(succeeded: summary.succeeded, message: summary.message),
-        ),
+      _cover(
+        Status.result(succeeded: summary.succeeded, message: summary.message),
       );
       await Future<void>.delayed(const Duration(milliseconds: 1200));
     }
     return result;
+  }
+
+  /// Covers the payment page: with the loader while Hesabe is asked, then
+  /// with the outcome.
+  void _cover(Status status) {
+    final stage = _stage;
+    if (stage is _Paying) _show(stage.covered(status));
   }
 
   /// Reads the session from Hesabe behind the loader. Returns the details, or
@@ -457,11 +498,8 @@ final class _CheckoutState extends State<_Checkout> {
   }
 
   /// Opens the payment page and waits for the flow in it to end.
-  Future<PageOutcome> _pay(_Paying paying) async {
-    // The app took the sheet off screen while the token was written down.
-    // No page opens, and the checkout ends the way Cancel ends it.
-    if (_isGone) return const PageCanceled();
-
+  Future<PageOutcome> _pay(_Paying paying) {
+    _webView = paying.webView;
     _hasOpenedPage = true;
     final outcome = Completer<PageOutcome>();
     void report(PageOutcome value) {
@@ -530,6 +568,7 @@ final class _CheckoutState extends State<_Checkout> {
             ),
             _Paying() => PaymentWebView(
               key: _page,
+              controller: stage.webView,
               pageURL: stage.pageURL,
               returnURLs: _configuration.returnURLs,
               title: stage.title,

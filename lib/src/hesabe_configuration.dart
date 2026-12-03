@@ -27,14 +27,18 @@ final class HesabeConfiguration {
   /// by `HesabeApplePayButton` only.
   final Uri? applePayPageURL;
 
-  /// Whether the sheet clears the web view's cookies, cache and local storage
-  /// when a payment ends.
+  /// Whether the sheet clears the web views' cookies, cache and local storage
+  /// before a payment page opens and again when the payment ends, before
+  /// `present` returns.
   ///
   /// The web view plugin keeps one store for all of the app's web views, on
   /// Android and on iOS, so clearing it also clears what the app's other web
-  /// views stored. Set it to `false` in an app that signs customers in through
-  /// a web view; the payment pages' cookies then stay until the app clears
-  /// them.
+  /// views stored: a customer signed in through a web view is signed out by
+  /// every payment. Set it to `false` in such an app. What the payment's pages
+  /// stored then stays on the device until the app clears it.
+  ///
+  /// `docs/HOW-IT-WORKS.md` lists what is cleared on each platform and what
+  /// is not.
   final bool clearsWebData;
 
   @override
