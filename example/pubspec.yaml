@@ -1,0 +1,24 @@
+name: hesabe_example
+description: "Every way of paying the Hesabe SDK offers, on Hesabe's sandbox."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hesabe:
+    path: ../
+  http: ^1.6.0
+  material_ui: ^1.1.0
+  pointycastle: ^4.0.0
+  shared_preferences: ^2.5.6
+  webview_flutter_android: ^4.14.1
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
