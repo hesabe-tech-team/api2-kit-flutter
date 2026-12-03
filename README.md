@@ -508,9 +508,11 @@ The Hesabe calls, as run on the sandbox in December 2026:
 - The SDK injects no script into its web views. WebKit turns Apple Pay off in a web view
   the app has injected script into.
 - An app's web views share one store of cookies, cache and local storage, on Android and
-  on iOS. The sheet clears it when the payment page goes, which also clears what your
-  app's other web views stored. An app that signs customers in through a web view sets
-  `clearsWebData: false` in `HesabeConfiguration`.
+  on iOS. The sheet clears it before a payment page opens and when the payment ends,
+  which also clears what your app's other web views stored. An app that signs customers
+  in through a web view sets `clearsWebData: false` in `HesabeConfiguration`.
+  [How it works](docs/HOW-IT-WORKS.md#what-the-clearing-removes) lists what the clearing
+  removes on each platform and what it leaves.
 - Amounts are shown as Hesabe reports them, never computed on the device.
 - The logos come from `hesabe-assets-ir.s3.eu-west-1.amazonaws.com`, a host other than
   the gateway. Where an app or a network allows only named hosts, the list shows the
@@ -543,8 +545,9 @@ The Hesabe calls, as run on the sandbox in December 2026:
 - Your server gets "Too Many Attempts": the saved-card calls allow 30 a minute.
 - `PaymentUnconfirmed` with a `HesabeNoTransactionError` after the customer returned:
   Hesabe had not recorded the payment within ten seconds. Look it up from your server.
-- A web view elsewhere in your app is signed out after a payment: the sheet cleared the
-  store the web views share. Set `clearsWebData: false`.
+- A web view elsewhere in your app is signed out by a payment: the sheet cleared the
+  store the web views share, before the payment page opened and when the payment ended.
+  Set `clearsWebData: false`.
 - The Apple Pay button shows "Try again": the message beside it says why. The usual
   causes are a missing `applePayPageURL` and an Apple Pay type that is not enabled.
 - KNET opens and nothing happens after the bank app: the bank app did not return. The

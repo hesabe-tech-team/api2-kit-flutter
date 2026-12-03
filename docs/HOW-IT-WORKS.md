@@ -219,10 +219,10 @@ never attempted. A token that is still there at the next launch is a payment who
 the app did not see: `HesabeClient.recoverPayments()` asks Hesabe about each and returns
 those that have since been paid, saved or failed. Tokens older than a week are dropped.
 
-The token is the only thing the SDK itself writes to the device. What the payment pages
-store in the web view is cleared when the payment page goes, as
-[What the web view has to do](#what-the-web-view-has-to-do) describes. The logos are
-public images, kept in Flutter's image cache while the app runs.
+The token is the only thing the SDK itself writes to the device. The payment pages write
+to the web views' store while a payment runs, and
+[What the clearing removes](#what-the-clearing-removes) says what the SDK clears of it.
+The logos are public images, kept in Flutter's image cache while the app runs.
 
 ## Saved cards
 
@@ -325,13 +325,18 @@ sheet. It is built on the `webview_flutter` plugin. An app that draws its own sc
   reports the cancelled navigation as a page that finished. The SDK waits for the page
   that starts after the navigation it allowed, so the redirect that opens KNET does not
   lift the loader over an empty page.
-- **Keep nothing.** The plugin exposes neither WKWebView's non-persistent store nor a
-  separate Android profile: both platforms have one store shared by all of the app's web
-  views. So when the payment page goes, the SDK clears cookies, cache and local storage,
-  which also clears what the app's other web views stored.
-  `clearsWebData: false` in `HesabeConfiguration` turns this off for an app that signs
-  customers in through a web view. The payment pages' cookies then stay until the app
-  clears them.
+- **Clear what the pages stored.** The plugin exposes neither WKWebView's non-persistent
+  store nor a separate Android profile: both platforms have one store, on disk, shared by
+  all of the app's web views. The payment pages write to it while a payment runs. The SDK
+  clears cookies, cache and local storage before a payment page opens and again when the
+  payment ends, before `present` returns. The page waits behind the loader until the
+  first clearing is done, because a clear that landed later would take the page's own
+  cookies. The result waits for the second for five seconds at most. The clearing also
+  removes what the app's other web views stored, so a customer who is signed in through
+  a web view is signed out by a payment.
+  `clearsWebData: false` in `HesabeConfiguration` turns the clearing off for such an app.
+  The payment pages' cookies then stay until the app clears them.
+  [What the clearing removes](#what-the-clearing-removes) lists what goes and what stays.
 - **Inject no script.** No JavaScript channel, no console forwarding, no zoom setting and
   no `runJavaScript`, on either platform. In `webview_flutter_wkwebview` 3.27.2 those are
   the features that add a user script or evaluate one, and WebKit turns Apple Pay off in
@@ -339,6 +344,34 @@ sheet. It is built on the `webview_flutter` plugin. An app that draws its own sc
 - **Treat an early HTTP error as a refusal.** An error status before the first page has
   finished loading is Hesabe refusing the session. When Hesabe has no transaction, the
   result is `PaymentNotStarted`.
+
+### What the clearing removes
+
+The SDK calls the plugin's `clearCookies`, `clearCache` and `clearLocalStorage`. The
+three do not remove the same things on the two platforms:
+
+| What a page stored | iOS | Android |
+|---|---|---|
+| Cookies | Removed. | Removed. |
+| Local storage | Removed. | Removed. |
+| The HTTP cache | Removed: WebKit's memory cache, disk cache and offline application cache. | `WebView.clearCache(true)` is called. What it leaves was not read. |
+| IndexedDB | Stays. | Removed. |
+| Cache Storage, the store behind `caches` | Stays. | Stays. |
+| WebSQL and service worker registrations | Stay. | Not read. |
+| Session storage | Not among the types the plugin removes. It belongs to one web view, and every payment has a new one. | Gone with the payment's web view, with the clearing on or off. |
+
+- The iOS column is read from `webview_flutter_wkwebview` 3.27.2, which names the WebKit
+  data types each call removes. It was not run.
+- The Android column was read on the emulator on 4 December 2026 (Android 16, web view
+  133). One payment wrote a cookie, a local storage value, a session storage value, an
+  IndexedDB record and a Cache Storage entry on KNET's test page, and the next payment
+  read them there. [What has been run](#what-has-been-run) has the result.
+- During a payment the pages' data is on disk in the app's own data, as any web view's
+  is. An app that is stopped in the middle of a payment leaves it there until the next
+  payment page opens.
+- The Apple Pay button's web view, on iOS, uses the same store, and the button does not
+  clear it. The next checkout sheet does.
+- With `clearsWebData: false` nothing is cleared.
 
 ### iOS and Android
 
@@ -416,8 +449,9 @@ The hosts an app using the SDK reaches:
 - Amounts are shown as Hesabe reports them, never computed on the device.
   `CheckoutDetails.amount` is a `String` with three decimals, `1.000`: Dart has no
   decimal type, and money is not held in a `double`.
-- The sheet clears the store that all of the app's web views share. An app that signs
-  customers in through a web view sets `clearsWebData: false`.
+- The sheet clears the store that all of the app's web views share, before and after each
+  payment. An app that signs customers in through a web view sets `clearsWebData: false`.
+- The clearing leaves Cache Storage on both platforms, and IndexedDB on iOS.
 - `HesabeTransaction.rawJSON` holds the customer's name, email and mobile number. Keep it
   out of logs.
 

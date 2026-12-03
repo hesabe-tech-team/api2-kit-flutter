@@ -187,7 +187,7 @@ final configuration = HesabeConfiguration(
 | `returnURLs` | The `responseUrl` and `failureUrl` from Step 2. The SDK ends the payment when Hesabe navigates to either. `ReturnURLs.separate(success:, failure:)` takes two different ones. |
 | `merchantDisplayName` | The title above the payment page. |
 | `applePayPageURL` | The hosted Apple Pay button page. Needed by the Apple Pay button only. |
-| `clearsWebData` | `true` unless you set it. The sheet then clears the web views' cookies, cache and local storage when a payment ends. Set it to `false` in an app that signs customers in through a web view: [How it works](HOW-IT-WORKS.md#what-the-web-view-has-to-do) says why. |
+| `clearsWebData` | `true` unless you set it. The sheet then clears the web views' cookies, cache and local storage before a payment page opens and when the payment ends. Set it to `false` in an app that signs customers in through a web view: [How it works](HOW-IT-WORKS.md#what-the-clearing-removes) says why, and what the clearing leaves. |
 
 None of these is secret. Create the configuration once and reuse it.
 
@@ -898,8 +898,9 @@ from a value the app sends. The stand-in's own order references start with `FLT-
 - Your server gets "Too Many Attempts": the saved-card calls allow 30 a minute.
 - `PaymentUnconfirmed` with a `HesabeNoTransactionError` after the customer returned:
   Hesabe had not recorded the payment within ten seconds. Look it up from your server.
-- A web view elsewhere in your app is signed out after a payment: the sheet cleared the
-  store the web views share. Set `clearsWebData: false`.
+- A web view elsewhere in your app is signed out by a payment: the sheet cleared the
+  store the web views share, before the payment page opened and when the payment ended.
+  Set `clearsWebData: false`.
 - The Apple Pay button shows "Try again": the message beside it says why. The usual
   causes are a missing `applePayPageURL` and an Apple Pay type that is not enabled.
 - The Apple Pay sheet shows "Payment Not Completed" without asking to confirm: the domain
