@@ -118,6 +118,13 @@ final class PaymentWebViewState extends State<PaymentWebView> {
 
   @override
   void dispose() {
+    // The app took the sheet off screen while the customer was paying. The
+    // page stops as it does when the flow ends, and nothing the web view
+    // reports from here on reaches this state.
+    if (!_hasFinished) {
+      _hasFinished = true;
+      _leave();
+    }
     if (widget.clearsWebData) unawaited(_clearWebData(_controller));
     super.dispose();
   }
@@ -158,6 +165,9 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     // Hesabe's card form has a transparent page around the fields, so the
     // sheet's background shows through in light and dark mode.
     await _controller.setBackgroundColor(background);
+    // The flow can end while the web view is set up: Cancel, or a sheet the
+    // app took off screen.
+    if (_hasFinished) return;
     await _controller.loadRequest(widget.pageURL);
   }
 
@@ -208,11 +218,14 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     if (_hasFinished) return;
     _hasFinished = true;
     if (mounted) setState(() => _isLoadingNextPage = false);
-    // The plugin has no stopLoading. A new navigation abandons the one in
-    // flight, so nothing of the page keeps loading under the cover.
-    unawaited(_controller.loadRequest(Uri.parse(_blank)));
+    _leave();
     widget.onOutcome(outcome);
   }
+
+  /// The plugin has no stopLoading. A new navigation abandons the one in
+  /// flight, so nothing of the page keeps loading under the cover, or after
+  /// the sheet has gone.
+  void _leave() => unawaited(_controller.loadRequest(Uri.parse(_blank)));
 
   /// Every navigation callback funnels through here, so they cannot disagree.
   bool _endIfReturn(String? url) {

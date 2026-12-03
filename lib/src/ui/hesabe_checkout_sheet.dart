@@ -354,7 +354,6 @@ final class _CheckoutState extends State<_Checkout> {
           : _configuration.merchantDisplayName ?? method?.displayName,
       loadingMessage: _strings.opening(method, inCardForm: usesCardForm),
     );
-    _hasOpenedPage = true;
     final outcome = await _pay(paying);
 
     _show(paying.covered(Status.loading(_strings.confirming)));
@@ -458,7 +457,12 @@ final class _CheckoutState extends State<_Checkout> {
   }
 
   /// Opens the payment page and waits for the flow in it to end.
-  Future<PageOutcome> _pay(_Paying paying) {
+  Future<PageOutcome> _pay(_Paying paying) async {
+    // The app took the sheet off screen while the token was written down.
+    // No page opens, and the checkout ends the way Cancel ends it.
+    if (_isGone) return const PageCanceled();
+
+    _hasOpenedPage = true;
     final outcome = Completer<PageOutcome>();
     void report(PageOutcome value) {
       if (!outcome.isCompleted) outcome.complete(value);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -152,6 +153,53 @@ void main() {
     expect(requests.last.path, '/api/transaction/enquire/$token');
     expect(webViews.page.loaded.last.toString(), 'about:blank');
     expect(await pendingTokens(), isEmpty);
+  });
+
+  group('A sheet the app takes off screen', () {
+    testWidgets('while the token is written down, ends as cancelled', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      final home = await pumpApp(tester);
+      final written = preferences.gate = Completer<void>();
+      final results = await present(
+        tester,
+        sheet([details, notFound], log: requests),
+        from: home,
+      );
+
+      Navigator.of(home).pop();
+      await pumpFor(tester);
+      written.complete();
+      await pumpFor(tester);
+
+      expect(results.single, const PaymentResult.canceled());
+      // No page was opened, and Hesabe was asked once.
+      expect(webViews.controllers, isEmpty);
+      expect(requests, hasLength(2));
+      expect(await pendingTokens(), isEmpty);
+    });
+
+    testWidgets('while a page loads, leaves the page', (tester) async {
+      final home = await pumpApp(tester);
+      final results = await present(
+        tester,
+        sheet([details, notFound]),
+        from: home,
+      );
+      final page = webViews.page;
+
+      Navigator.of(home).pop();
+      await pumpFor(tester);
+      expect(page.loaded.last.toString(), 'about:blank');
+      expect(results.single, const PaymentResult.canceled());
+
+      // What the web view still reports reaches nothing.
+      page.show(knetPage);
+      expect(await page.request(knetPage), NavigationDecision.prevent);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('A page that fails to load', () {
