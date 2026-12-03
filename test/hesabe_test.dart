@@ -407,6 +407,32 @@ void main() {
       expect(transaction.isPaid, isFalse);
     });
 
+    test('a saved card is an authorisation of zero', () {
+      HesabeTransaction attempt(String amount) => HesabeTransaction.fromJson(
+        jsonDecode('{"status":"AUTHORIZED","amount":$amount}')
+            as Map<String, dynamic>,
+      );
+
+      // As a string, and as a number with or without decimals.
+      for (final zero in [
+        '"0.000"',
+        '"0"',
+        '" 0.000 "',
+        '"0."',
+        '0.000',
+        '0',
+      ]) {
+        expect(attempt(zero).isCardSaved, isTrue, reason: zero);
+      }
+      // An amount with no digit in it is not zero.
+      for (final other in ['""', '"."', '" "', 'null', '"0.001"', '1.500']) {
+        expect(attempt(other).isCardSaved, isFalse, reason: other);
+      }
+      expect(attempt('0.000').amount, '0.000');
+      expect(attempt('1.500').amount, '1.500');
+      expect(attempt('25').amount, '25');
+    });
+
     test('an authorisation with an amount is not a saved card', () async {
       const held =
           '{"status":true,"data":{"data":[{"status":"AUTHORIZED",'

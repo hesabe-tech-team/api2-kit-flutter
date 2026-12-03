@@ -10,7 +10,7 @@ import 'hesabe_error.dart';
 final class HesabeTransaction {
   HesabeTransaction._(this._record, this.status)
     : token = _text(_record, 'token'),
-      amount = _text(_record, 'amount'),
+      amount = _amount(_record['amount']),
       orderReference = _text(_record, 'reference_number'),
       paymentID = _text(_record, 'PaymentID'),
       transactionID = _text(_record, 'TransactionID'),
@@ -102,7 +102,19 @@ final class HesabeTransaction {
     'DECLINED',
   }.contains(status.toUpperCase());
 
-  static final _zero = RegExp(r'^0*(?:\.0*)?$');
+  /// Zero, written with at least one digit: `0`, `0.000`, `.0`. An empty
+  /// amount is not zero.
+  static final _zero = RegExp(r'^(?:0+(?:\.0*)?|\.0+)$');
+
+  /// The amount as text. Hesabe writes it as a string, `"0.000"`. Written as a
+  /// number, `0.000` reaches Dart as the double `0.0`, so it is put back in
+  /// the three decimals Hesabe's amounts have.
+  static String? _amount(Object? value) => switch (value) {
+    final String text => text,
+    final int whole => whole.toString(),
+    final double number when number.isFinite => number.toStringAsFixed(3),
+    _ => null,
+  };
 
   /// Hesabe sends ids as strings in some answers and as numbers in others.
   static String? _text(Map<String, dynamic> record, String key) =>
