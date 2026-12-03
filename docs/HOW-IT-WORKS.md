@@ -1,0 +1,473 @@
+# Hesabe Flutter SDK: how it works
+
+The SDK takes one payment session from your server and does the rest on the device, on
+Android and on iOS: it shows the payment, follows the customer through KNET, 3-D Secure
+or Apple Pay, asks Hesabe how the payment ended, and returns that to your app.
+
+This page explains what happens at each step and why it is built that way. The
+[integration guide](INTEGRATION.md) has the steps and the code.
+
+## A session, not a key
+
+Hesabe's APIs are called with a merchant's access code, secret key and IV key. Anything
+compiled into an app can be read out of it, so keys in an app are keys anyone can use: to
+create sessions for any amount, to read the merchant's transactions and to charge its
+customers' saved cards.
+
+So the SDK is built on a session. Your server creates it with the Checkout API and sends
+the app one string, `response.data`. That string opens one payment and cannot create
+another.
+
+| | Your server | The app and the SDK | Hesabe |
+|---|---|---|---|
+| Merchant keys | Holds them. | Never sees them. | Issued them. |
+| The price | Computes it. | Sends what was ordered, never what it costs. | Charges what the session says. |
+| The session's `data` | Receives it from Hesabe. | Holds it for one payment. | Created it. |
+| The session's `token` | Stores it with the order. | Reads it from the session, to ask for the outcome. | Records the payment under it. |
+| The card number | Never sees it. | Never sees it: it is typed into Hesabe's page. | Receives it. |
+| The result | Confirms it with its keys before releasing the order. | Shows it to the customer. | Is the source of it. |
+
+The SDK contains no encryption. Everything it sends to Hesabe is the session's `data`
+or the session's token.
+
+## A payment, step by step
+
+```text
+Customer        App and SDK                Your server              Hesabe
+   |  taps Pay      |                           |                      |
+   |--------------->|  POST /payments/session   |                      |
+   |                |-------------------------->|  POST /checkout      |
+   |                |                           |--------------------->|
+   |                |                           |  token, data         |
+   |                |  data                     |<---------------------|
+   |                |<--------------------------|                      |
+   |                |  GET api/checkout-details?data=                  |
+   |                |------------------------------------------------->|
+   |                |  token, amount, enabled methods                  |
+   |                |<-------------------------------------------------|
+   |  method list   |                           |                      |
+   |<---------------|                           |                      |
+   |  chooses KNET  |  GET payment?data=&paymentType=1                 |
+   |--------------->|------------------------------------------------->|
+   |  KNET's page, in the sheet                                        |
+   |<------------------------------------------------------------------|
+   |  pays          |                           |                      |
+   |------------------------------------------------------------------>|
+   |                |  navigation to responseUrl, caught by the SDK    |
+   |                |<-------------------------------------------------|
+   |                |  GET api/transaction/enquire/<token>             |
+   |                |------------------------------------------------->|
+   |                |  SUCCESSFUL                                      |
+   |                |<-------------------------------------------------|
+   |  "Payment      |  POST /payments/confirm   |                      |
+   |   complete"    |-------------------------->|  GET api/transaction/<token>
+   |<---------------|                           |--------------------->|
+   |                |  paid                     |  SUCCESSFUL          |
+   |  receipt       |<--------------------------|<---------------------|
+   |<---------------|                           |                      |
+```
+
+1. The app asks your server for a session. It sends what was ordered.
+2. Your server computes the amount, calls `POST /checkout` with `paymentType` `0`, stores
+   the `token` with the order and returns `response.data` to the app.
+3. The app presents the checkout sheet with the session. The sheet is on screen at once,
+   with a loader.
+4. The SDK reads the session with `GET api/checkout-details?data=<data>`. Hesabe answers
+   with the session's token, amount, currency and the payment types enabled for it.
+5. The SDK writes the token down on the device, then opens the payment in a web view
+   inside the sheet.
+6. The customer pays on Hesabe's, KNET's or the bank's page.
+7. Hesabe navigates to the session's `responseUrl` or `failureUrl`. The SDK ends the flow
+   at that navigation, shows nothing of the page behind it, and covers the web view with
+   "Confirming your payment…".
+8. The SDK asks Hesabe how the payment ended, with
+   `GET api/transaction/enquire/<token>`, and returns the result to the app.
+9. The app shows the result. Your server confirms it with its own keys before it
+   releases the order.
+
+Steps 4 and 8 need no key. The session's `data` and token are enough for them and for
+nothing else.
+
+## What the checkout sheet shows
+
+| The method list | Opening the method | KNET's page | Hesabe's card form |
+|---|---|---|---|
+| <img src="images/method-list.png" width="180" alt="The method list"> | <img src="images/sheet-connecting.png" width="180" alt="Connecting to KNET"> | <img src="images/knet-page.png" width="180" alt="KNET's page in the sheet"> | <img src="images/card-form.png" width="180" alt="Hesabe's card form in the sheet"> |
+
+The screenshots are from an Android emulator.
+
+- The sheet is presented the moment `present` is called. It is a full-screen page that
+  rises from the bottom over the whole app, pushed on the app's root `Navigator`. The
+  request for the session's details runs while the sheet rises, so the loader costs the
+  customer no time.
+- A lost connection while the session is read is reported in the sheet with a "Try
+  again" button. Reading a session changes nothing at Hesabe, so it is safe to repeat.
+  The button appears for a connection error only: a session Hesabe refused stays refused.
+- The method list is drawn by the SDK. It shows the methods you asked for that the
+  account has, each with Hesabe's logo on a white badge, under the amount.
+- The payment page is Hesabe's, in a web view under the sheet's title bar. A loader with
+  a line of text ("Connecting to KNET…", "Opening secure card form…") covers it until
+  the first page has finished loading.
+- When the flow ends the page is covered again, with "Confirming your payment…", while
+  Hesabe is asked. The settled outcome then stays on screen for 1.2 seconds before the
+  sheet closes: "Payment complete", "Card saved" or "Payment not completed".
+- The customer cannot swipe the sheet away. Cancel is the way out, so the end of every
+  payment is seen and looked up. On Android, Back does what Cancel does: one lookup, then
+  the result.
+- The SDK draws the bar, the loader, the list and the outcome with
+  `package:flutter/widgets.dart` alone, in plain system colours, light or dark by the
+  device setting. It takes nothing from the app's theme, so the sheet looks the same in
+  an app on any design system. `brightness` fixes light or dark, and `accentColor`
+  colours Cancel and the retry button.
+- The words are the Hesabe iOS SDK's, in English and Arabic. Arabic lays the sheet out
+  right to left.
+
+## How each method opens
+
+`methods` in `present` decides what the SDK opens. One session, created with
+`paymentType` `0`, serves all of them.
+
+| The app passes | The SDK opens | What Hesabe serves |
+|---|---|---|
+| `[PaymentMethod.knet]` | `GET payment?data=<data>&paymentType=1` | A redirect straight to KNET's page. |
+| `[PaymentMethod.card]` | `GET pay/webview?data=<data>&locale=en` | The embedded card form: the card fields and a pay button, with 3-D Secure in the same page. |
+| Several methods | The SDK's own list, then the chosen method as above. | |
+| No methods | `GET payment?data=<data>` | Hesabe's Indirect Method page, with every method enabled on the account. |
+| The Apple Pay button, on iOS | Your hosted button page, with the payment's settings in the URL fragment. | Hesabe's Apple Pay script validates the merchant and takes the payment. |
+
+The list never offers Google Pay, type 16. On Android it never offers the Apple Pay
+types, 9 to 14, either.
+
+### Cards and card gateways
+
+Hesabe has one payment type per card gateway: 2 is Visa and Mastercard through MPGS, 5
+is the same cards through CyberSource, and 7 and 8 are American Express. Which gateway
+an account has is Hesabe's setting, and it can change: the iOS SDK's runs saw the
+sandbox's card form on MPGS on 17 November 2026 and on CyberSource on 26 November. On 3
+December 2026 the sandbox listed types 2 and 5 together, and the form paid through MPGS.
+
+The SDK reads the gateway from the session and does not ask the app to know it:
+
+- `PaymentMethod.card` is offered as whichever of 2 and 5 the account has.
+  `PaymentMethod.amex` stands for 7 and 8 the same way.
+- A card opens in the embedded card form when the account has the Direct Method. The
+  form uses the account's gateway whichever card type was asked for.
+- A card on an account without the Direct Method, and American Express until the form
+  lists it for the account, opens Hesabe's payment page for that card type instead.
+
+Hesabe answers a card form request that carries a desktop user agent with HTTP 403: a
+Windows browser's, and the Macintosh one an iPad web view sends when it asks for desktop
+pages (curl, sandbox, December 2026). An Android web view is served the form on a phone
+and on a tablet-sized display. [What the web view has to do](#what-the-web-view-has-to-do) says how the
+SDK asks for the mobile page.
+
+## How the result is decided
+
+The flow in the web view ends in one of three ways: Hesabe navigates to a return URL, the
+customer taps Cancel, or the page fails to load. None of them says how the payment ended.
+Reaching `responseUrl` proves nothing, and the Apple Pay sheet says "Done" before Hesabe
+answers. So in every case the SDK asks Hesabe, with
+`GET api/transaction/enquire/<token>`:
+
+| What Hesabe has for the token | After a return | After Cancel |
+|---|---|---|
+| An attempt with status `SUCCESSFUL` | `PaymentPaid` | `PaymentPaid` |
+| An attempt with status `AUTHORIZED` and amount `0.000` | `PaymentCardSaved` | `PaymentCardSaved` |
+| An attempt with status `FAILED`, `CANCELLED` or `DECLINED` | `PaymentFailed` | `PaymentFailed` |
+| An attempt with any other status | `PaymentPending` | `PaymentPending` |
+| No transaction: HTTP 404 "Transaction not found" | `PaymentUnconfirmed`, with a `HesabeNoTransactionError` | `PaymentCanceled` |
+| No answer from Hesabe | `PaymentUnconfirmed` | `PaymentUnconfirmed` |
+
+- After a return a transaction is expected, so the lookup is repeated for about ten
+  seconds while Hesabe records it: five lookups at most, after waits of 0, 1, 2, 3 and 4
+  seconds, because Hesabe limits lookups.
+- After Cancel there is one lookup. A customer who paid and then tapped Cancel still gets
+  `PaymentPaid`.
+- When the page failed to load and Hesabe has no transaction, the result is
+  `PaymentNotStarted`: nothing was paid.
+- A session Hesabe has recorded several attempts for is paid if any of them is.
+
+The statuses were read on the sandbox in December 2026: `SUCCESSFUL` for a paid KNET and
+card payment, `FAILED` for a KNET payment the customer canceled on KNET's own page and
+for a card that 3-D Secure refused, and `AUTHORIZED` with amount `0.000` for a card saved
+without a charge.
+
+### Why your server confirms it
+
+The result the SDK returns is Hesabe's answer, read on the customer's device. A device
+can be tampered with, so that answer is for the screen. Your server stored the session's
+token when it created the session. It asks Hesabe's Transaction Enquiry API by that
+token, with its keys, and releases the order when the record is paid and its amount and
+order reference are the order's. A webhook from Hesabe is a prompt for the same lookup.
+
+The example shows both answers on its result screen, "What the SDK reported" beside "What
+the server confirmed with Hesabe".
+
+## Payments the app never saw finish
+
+A customer can pay in a banking app and never come back, and the system can close the
+app during 3-D Secure. Hesabe has no idempotency keys, so a payment must never be sent
+twice to find out.
+
+The SDK writes the session's token to the device with `shared_preferences` before the
+payment page opens. It removes the token when Hesabe reports the payment paid, failed or
+never attempted. A token that is still there at the next launch is a payment whose end
+the app did not see: `HesabeClient.recoverPayments()` asks Hesabe about each and returns
+those that have since been paid, saved or failed. Tokens older than a week are dropped.
+
+The token is the only thing the SDK itself writes to the device. What the payment pages
+store in the web view is cleared when the payment page goes, as
+[What the web view has to do](#what-the-web-view-has-to-do) describes. The logos are
+public images, kept in Flutter's image cache while the app runs.
+
+## Saved cards
+
+A saved card belongs to a Hesabe customer, and every call that creates the customer,
+lists the cards, charges one or removes one needs the merchant keys. So those calls are
+your server's, and the SDK has none of them.
+
+| What happens | Who does it | Hesabe call |
+|---|---|---|
+| Create the customer, once per user | Your server | `POST api/direct-payment/customer` |
+| Offer to save the card during a payment | Your server, in the session | `POST checkout` with `saveCard` and `customer_id` |
+| Save a card without a charge | Your server, in the session | `POST checkout` with amount `0.000`, `saveCard` and `customer_id` |
+| Enter the card | The SDK | Hesabe's card form |
+| List the customer's cards | Your server | `GET api/direct-payment/cards` |
+| Pay with a saved card | Your server | `POST api/direct-payment/charge-card` |
+| Remove a card | Your server | `DELETE api/direct-payment/cards/{cardId}` |
+
+The SDK's part is the card form. The session tells it what to show:
+
+- A session with `saveCard` and a customer makes the form show "I agree that my card
+  details will be securely saved".
+- A session with amount `0.000` and a customer makes the form's button read "Save Card".
+  Hesabe authenticates the card, stores it and charges nothing. It records that as
+  `AUTHORIZED` with amount `0.000`, which the SDK returns as `PaymentCardSaved`.
+
+A charge on a saved card is one request from your server with no page and no 3-D Secure:
+Hesabe authenticated the card when it was saved. The answer is the result, `CAPTURED`
+when paid. Your server sends it once and never retries it, because a retry is a second
+charge.
+
+## Apple Pay
+
+Apple Pay through Hesabe starts from a web page on a domain that Hesabe has registered
+with Apple for the merchant. WebKit starts Apple Pay only on a page fetched over HTTPS
+from that domain, so the page cannot ship inside the app.
+
+So `HesabeApplePayButton` is a web view the size of a button, on iOS. It loads
+[`hosting/apple-pay.html`](../hosting/apple-pay.html) from your domain, and that page
+draws WebKit's own Apple Pay button on a clear background. Around it the SDK draws its
+own parts: a stand-in while the page loads, a dimmed press, "Processing" while Hesabe
+charges, and "Try again" with the reason when the page cannot start. The stand-in is a
+plain tile in the button's colour, since PassKit's artwork is not available to Dart. On
+Android the widget takes its room and draws nothing.
+
+1. The SDK reads the session, as the checkout sheet does, and checks that the Apple Pay
+   payment type is enabled for it.
+2. It loads the hosted page with the payment's settings in the URL fragment: the
+   session's `data`, the environment, the payment type and the button's wording and
+   colours. Browsers never send the fragment to a server, so the page is the same static
+   file for every payment and holds no keys.
+3. The page loads Hesabe's Apple Pay script, pinned to a version and checked with an
+   integrity hash, and shows the button.
+4. The customer taps the button. Hesabe's script opens the Apple Pay sheet and validates
+   the merchant with Apple through Hesabe.
+5. The customer authorises. The script sends the page to Hesabe with the payment, and
+   Hesabe navigates to the session's `responseUrl`.
+6. The SDK ends the flow at that navigation and asks Hesabe how the payment ended,
+   exactly as the checkout sheet does.
+
+- Closing the Apple Pay sheet sends the page to a cancel address that the SDK also
+  stops. The button stays ready for another tap.
+- If Hesabe has not come back 45 seconds after the customer authorised, the SDK asks
+  Hesabe anyway and reports what it finds.
+- The SDK reads everything off navigations and injects no script into the page. WebKit
+  turns Apple Pay off in a web view the app has injected script into.
+- The plugin's switch that keeps a page from zooming is a user script, so the app does
+  not keep the button's web view from pinch-zooming. The request for the page has the web
+  view's default timeout and cache policy.
+
+The hosted page is the same file as in the Hesabe iOS SDK, byte for byte. The button of
+this SDK has not been run on a device.
+
+## What the web view has to do
+
+`PaymentWebView`, in `lib/src/ui/payment_web_view.dart`, is the web view behind the
+sheet. It is built on the `webview_flutter` plugin. An app that draws its own screen with
+`package:hesabe/hesabe.dart` has to do the same things:
+
+- **Stop the return.** Hesabe returns to `responseUrl` with a server redirect. The SDK
+  checks every address the plugin reports for the page and ends the flow at the first
+  one that is a return URL, so a slow or missing page on the merchant's site cannot
+  strand a customer who has paid. The plugin has no `stopLoading`: when the flow ends the
+  SDK loads `about:blank`, which abandons the navigation in flight.
+- **Hand off to banking apps.** KNET and several issuers send the customer to a banking
+  app over a custom URL scheme. A web view drops those, or shows an error page. The SDK
+  opens them with the system, through `url_launcher`.
+- **Open popups in place.** Some 3-D Secure pages open with `target="_blank"`. The page
+  loads in the same view.
+- **Ask for the mobile page.** An iPad web view asks for desktop pages by default, and
+  Hesabe's card form answers a desktop user agent with HTTP 403. The plugin cannot set
+  WKWebView's content mode. So on an iOS display whose shorter side is 600 logical pixels
+  or more, the SDK gives the web view the user agent an iPad sends for mobile pages.
+- **Lift the loader on a page, not on a redirect.** The loader covers the web view until
+  the first page has finished loading. On Android the plugin cancels each main-frame
+  navigation and loads the address again once the app has allowed it, and the web view
+  reports the cancelled navigation as a page that finished. The SDK waits for the page
+  that starts after the navigation it allowed, so the redirect that opens KNET does not
+  lift the loader over an empty page.
+- **Keep nothing.** The plugin exposes neither WKWebView's non-persistent store nor a
+  separate Android profile: both platforms have one store shared by all of the app's web
+  views. So when the payment page goes, the SDK clears cookies, cache and local storage,
+  which also clears what the app's other web views stored.
+  `clearsWebData: false` in `HesabeConfiguration` turns this off for an app that signs
+  customers in through a web view. The payment pages' cookies then stay until the app
+  clears them.
+- **Inject no script.** No JavaScript channel, no console forwarding, no zoom setting and
+  no `runJavaScript`, on either platform. In `webview_flutter_wkwebview` 3.27.2 those are
+  the features that add a user script or evaluate one, and WebKit turns Apple Pay off in
+  a web view the app has injected script into. Everything is read from navigations.
+- **Treat an early HTTP error as a refusal.** An error status before the first page has
+  finished loading is Hesabe refusing the session. When Hesabe has no transaction, the
+  result is `PaymentNotStarted`.
+
+### iOS and Android
+
+The plugin wraps WKWebView on iOS and the system WebView on Android, and the two do not
+report the same things. This is what differs:
+
+| | iOS | Android |
+|---|---|---|
+| Where the return URL shows | In the navigation request callback, which cancels the navigation, in the page-started callback and in the web view's URL change. A server redirect shows in the URL change: the plugin does not surface WebKit's server-redirect callback. Not run. | In the navigation request callback, which Android calls for server redirects too. The page-started callback and the URL change are a second net. Every return in the runs below showed in the navigation request (Android 16, web view 133). |
+| The request to your return URL | May already have left the device when the redirect shows. Its answer is never read or shown. | Is never made: the navigation is cancelled before the request. |
+| When the first page counts as loaded | When the page finishes. | When a page that started after the last allowed navigation finishes. The web view reports each navigation the plugin cancelled as a finished page. |
+| A custom-scheme link | Goes to the system through `url_launcher`. | Goes to the system through `url_launcher`. An `intent://` link is rebuilt with the scheme it names and opened the same way. The package, the action and the extras it names are not passed on. When no app takes it and the link names an https `S.browser_fallback_url`, that page opens in place. |
+| `target="_blank"` | The plugin loads the page in the same view itself. | The new window's address goes through the same navigation callback and loads in the same view. |
+| The mobile page | On a tablet-sized display the SDK sets the user agent an iPad sends for mobile pages. Not run on an iPad. | The web view keeps its own user agent. It is served the card form on a phone and on a tablet-sized display, where the user agent has no `Mobile` word. |
+| An HTTP error on the first page | The plugin reports the status with no address and no frame, so any error status before the first page finishes counts. | The plugin reports every resource with its address, so only an error for an address the main frame was sent to counts. |
+| A stopped web content process | Ends the payment with a lookup. | The plugin does not surface a lost renderer process. |
+
+## The Hesabe calls
+
+As run on the sandbox in December 2026:
+
+| Call | Who makes it | Answer |
+|---|---|---|
+| `POST checkout` | Your server | The session's `token` and `response.data`. |
+| `GET api/checkout-details?data=<data>` | The SDK | The session's token, amount, currency and enabled payment types. A refusal with Hesabe's message otherwise: HTTP 400 "Invalid encrypted data format" for a string that is not a session, "Checkout session not found or already processed" for a session that was paid. |
+| `GET payment?data=<data>` | The SDK | Hesabe's page with every method. |
+| `GET payment?data=<data>&paymentType=1` | The SDK | A redirect straight to KNET. |
+| `GET pay/webview?data=<data>&locale=en` | The SDK | The embedded card form. HTTP 403 to a desktop user agent. |
+| `GET api/transaction/enquire/<token>` | The SDK | The transaction once one exists, "not found" before. |
+| `GET api/transaction/<token>` | Your server | Hesabe's record of the payment, for the confirmation. |
+| `POST api/direct-payment/customer` | Your server | The `customer_id` saved cards belong to. |
+| `GET api/direct-payment/cards` | Your server | The customer's saved cards. |
+| `POST api/direct-payment/charge-card` | Your server | The charge, `CAPTURED` when paid. |
+| `DELETE api/direct-payment/cards/{cardId}` | Your server | The card is removed. |
+
+The hosts an app using the SDK reaches:
+
+| Host | For |
+|---|---|
+| `sandbox.hesabe.com` or `api.hesabe.com` | The session, the payment pages, the card form and the outcome. |
+| KNET's, the bank's and the card gateway's own hosts | The pages the customer pays and authenticates on, inside the web view. |
+| `hesabe-assets-ir.s3.eu-west-1.amazonaws.com` | The method logos. |
+| Your Apple Pay page's host, and `unpkg.com` for Hesabe's Apple Pay script | The Apple Pay button only, on iOS. |
+
+## The files
+
+| File | What it does |
+|---|---|
+| `lib/hesabe.dart`, `lib/hesabe_ui.dart` | The two libraries an app imports: without widgets, and with the sheet, the logos and the Apple Pay button. |
+| `lib/src/hesabe_session.dart` | Holds the session's `data`. Unwraps an embedded session. |
+| `lib/src/hesabe_client.dart` | The keyless calls: session details, payment page and card form addresses, outcome. |
+| `lib/src/checkout_details.dart` | What Hesabe says about a session: amount, enabled methods, the card gateway. |
+| `lib/src/hesabe_transaction.dart` | A payment as Hesabe recorded it, and the seven results. |
+| `lib/src/hesabe_pending_payments.dart` | The tokens of payments in flight, kept across launches. |
+| `lib/src/hesabe_saved_card.dart` | One saved card as Hesabe lists it, for your server to pass through. |
+| `lib/src/ui/hesabe_checkout_sheet.dart` | Reads the session, shows the method list, the card form or the page, settles the result. |
+| `lib/src/ui/payment_web_view.dart` | Hesabe's page or card form in a web view: bank app hand-off, return detection, clearing what the page stored. |
+| `lib/src/ui/status_view.dart` | What the sheet shows between pages: a loader with a line of text, the settled result, a failure with "Try again". |
+| `lib/src/ui/sheet_chrome.dart` | The sheet's colours, its title bar and its loader, drawn without Material or Cupertino. |
+| `lib/src/ui/hesabe_logos.dart` | Hesabe's logo for each method, fetched once and drawn on a badge. |
+| `lib/src/ui/hesabe_apple_pay_button.dart` | The Apple Pay button and its loading, processing and retry states. |
+| `lib/src/ui/hesabe_strings.dart` | The SDK's own texts, in English and Arabic. |
+| `hosting/apple-pay.html` | The page behind the Apple Pay button, the one file that is hosted. |
+
+## Things that matter
+
+- The result comes from `api/transaction/enquire`, never from the redirect.
+- The result is for the screen. Release the order from your server.
+- A session is single use. After any result except `PaymentNotStarted`, the next attempt
+  needs a new session.
+- Send `response.data` to the app, not `token`. The payment page does not open with the
+  token.
+- A saved-card charge is one request with no page. Your server sends it once and never
+  retries it.
+- Amounts are shown as Hesabe reports them, never computed on the device.
+  `CheckoutDetails.amount` is a `String` with three decimals, `1.000`: Dart has no
+  decimal type, and money is not held in a `double`.
+- The sheet clears the store that all of the app's web views share. An app that signs
+  customers in through a web view sets `clearsWebData: false`.
+- `HesabeTransaction.rawJSON` holds the customer's name, email and mobile number. Keep it
+  out of logs.
+
+## What has been run
+
+In GitHub Actions, on every push: `dart format`, `flutter analyze` for the SDK and for
+the example, the 32 unit tests, a debug build of the example for Android and a build for
+the iOS simulator. Twenty-five of the tests are the Hesabe iOS SDK's, ported with the
+same fixtures.
+
+Through the example on an Android emulator (Android 16, web view 133, Flutter 3.50.1, a
+debug build) against Hesabe's sandbox, on 3 December 2026. Every payment ended on the
+example's result screen, with the SDK's answer and the server's in agreement:
+
+| Run | How it ended |
+|---|---|
+| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` |
+| KNET again, through a release build | `PaymentPaid`, `SUCCESSFUL` |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe |
+| KNET, Android's Back before paying | `PaymentCanceled`, after one lookup |
+| KNET, the Cancel button on KNET's own page | `PaymentFailed`, `FAILED` |
+| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL`, through MPGS |
+| A card in the card form, 3-D Secure answering "(N)", then Cancel | `PaymentFailed`, `FAILED` |
+| The method list, then KNET | `PaymentPaid` |
+| The method list, then Visa / Mastercard | The card form, then `PaymentPaid` |
+| No methods: Hesabe's Indirect Method page, then KNET | `PaymentPaid` |
+| A card saved with amount `0.000` | `PaymentCardSaved`, `AUTHORIZED` |
+| A charge on the saved card, by the stand-in server | `CAPTURED` |
+| The saved card removed | The list is empty |
+| A card paid with the consent box ticked | `PaymentPaid`, and the card is in the list |
+| A card the customer had already saved | The form refuses it: "This card is already saved." |
+| The app stopped after KNET's Confirm, then started again | `recoverPayments()` returned the payment as paid |
+| The network off while the sheet read the session | "Try again" in the sheet. With the network back, it opened KNET. |
+| A session that was already paid | `PaymentNotStarted`, "Checkout session not found or already processed" |
+| The card form asked for with a desktop user agent | `PaymentNotStarted`, "the payment page answered HTTP 403" |
+| A card in the card form on a tablet-sized display, 800 by 1280 | `PaymentPaid`, `SUCCESSFUL` |
+| Arabic as the app's language, in dark mode | The Arabic texts, laid out right to left, and the card form in Arabic |
+
+Three of these runs used a build changed for the test: a delay before the session is
+read, for the run with the network off, a session presented twice, for the paid session,
+and a desktop user agent on the web view. The screenshots in these documents are from
+the same day's runs.
+
+Not run:
+
+- Anything on iOS beyond the simulator build. Return detection, the clearing of web data
+  and the mobile user agent on iOS are written from the source of
+  `webview_flutter_wkwebview` 3.27.2 and have not been run. The Apple Pay button has not
+  been run on a device, and nothing has been run on an iPad.
+- A production account.
+- A hand-off to a banking app, an `intent://` link and a page opened with
+  `target="_blank"`: the sandbox's pages have none.
+- `PaymentPending` and `PaymentUnconfirmed` on a device. The unit tests cover how they
+  are decided.
+- A web content process that stops during a payment.
+- A tablet device: the tablet-sized run was the phone emulator with its display set to
+  800 by 1280 logical pixels. Flutter before 3.50.1.
+
+Taken from the Hesabe iOS SDK's runs in November 2026 and not repeated here: what the
+documents say about Apple Pay, about a session on the other environment, and about a
+second customer with the same email or mobile number.
