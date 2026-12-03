@@ -45,21 +45,21 @@ final class HesabeClient {
   /// which is also its answer for one that was already paid, and
   /// [HesabeError.connection] when Hesabe cannot be reached.
   Future<CheckoutDetails> details(HesabeSession session) async {
-    final response = await _send(
+    final answer = await _send(
       _endpoint('api/checkout-details', {'data': session.data}),
     );
-    final envelope = _object(response.body);
+    final envelope = answer.envelope;
     final status = envelope?['status'];
     if (envelope == null || status is! bool) {
-      throw HesabeError.rejected('Hesabe answered HTTP ${response.statusCode}');
+      throw HesabeError.rejected('Hesabe answered HTTP ${answer.statusCode}');
     }
     final details = _details(envelope['response']);
-    if (response.statusCode != 200 || !status || details == null) {
+    if (answer.statusCode != 200 || !status || details == null) {
       final message = envelope['message'];
       throw HesabeError.rejected(
         message is String
             ? message
-            : 'Hesabe answered HTTP ${response.statusCode}',
+            : 'Hesabe answered HTTP ${answer.statusCode}',
       );
     }
     return details;
@@ -106,19 +106,17 @@ final class HesabeClient {
         'the session token is not alphanumeric',
       );
     }
-    final response = await _send(
+    final answer = await _send(
       _endpoint('api/transaction/enquire/$token', const {}),
     );
-    final envelope = _object(response.body);
+    final envelope = answer.envelope;
     final status = envelope?['status'];
 
     // An unpaid session answers 404
     // {"status":false,"message":"Transaction not found"}.
-    if (response.statusCode == 404 && status == false) return [];
-    if (response.statusCode != 200 || envelope == null || status is! bool) {
-      throw HesabeError.connection(
-        'Hesabe answered HTTP ${response.statusCode}',
-      );
+    if (answer.statusCode == 404 && status == false) return [];
+    if (answer.statusCode != 200 || envelope == null || status is! bool) {
+      throw HesabeError.connection('Hesabe answered HTTP ${answer.statusCode}');
     }
     return _transactions(envelope['data']);
   }
@@ -129,6 +127,9 @@ final class HesabeClient {
   /// page, so a transaction is expected and the lookup is repeated for about
   /// ten seconds while Hesabe records it. `false` when the customer closed the
   /// page: one lookup, and no transaction means [PaymentResult.canceled].
+  ///
+  /// It never throws. A lookup that fails in any way is counted as no answer
+  /// from Hesabe, and the result is [PaymentResult.unconfirmed].
   Future<PaymentResult> settle({
     required String token,
     required bool afterReturn,
@@ -155,6 +156,12 @@ final class HesabeClient {
         lastError = const HesabeError.noTransaction();
       } on HesabeError catch (error) {
         lastError = error;
+      } catch (error) {
+        // The checkout sheet waits here with Cancel switched off, so nothing
+        // may leave this loop as an exception.
+        lastError = HesabeError.connection(
+          'the lookup failed (${error.runtimeType})',
+        );
       }
     }
 
@@ -198,12 +205,22 @@ final class HesabeClient {
   Uri _endpoint(String path, Map<String, String> query) => environment.baseURL
       .replace(path: '/$path', queryParameters: query.isEmpty ? null : query);
 
-  Future<http.Response> _send(Uri url) async {
+  /// Sends one request and reads the JSON object in the answer. Whatever goes
+  /// wrong on the way leaves as a [HesabeError].
+  Future<({int statusCode, Map<String, dynamic>? envelope})> _send(
+    Uri url,
+  ) async {
     final client = _httpClient ?? http.Client();
     try {
-      return await client
+      final response = await client
           .get(url, headers: const {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 20));
+      // The bytes, not `response.body`: that getter throws on a Content-Type
+      // header it cannot parse.
+      return (
+        statusCode: response.statusCode,
+        envelope: _object(response.bodyBytes),
+      );
     } on HesabeError {
       rethrow;
     } on TimeoutException {
@@ -216,6 +233,9 @@ final class HesabeClient {
       throw HesabeError.connection(error.message);
     } on IOException {
       throw const HesabeError.connection('the connection failed');
+    } catch (error) {
+      // Only the type, for the same reason.
+      throw HesabeError.connection('the request failed (${error.runtimeType})');
     } finally {
       if (_httpClient == null) client.close();
     }
@@ -225,9 +245,11 @@ final class HesabeClient {
 
   // Wire shapes
 
-  static Map<String, dynamic>? _object(String body) {
+  /// The JSON object in a body. `null` when the body is not UTF-8, not JSON or
+  /// not an object.
+  static Map<String, dynamic>? _object(List<int> body) {
     try {
-      final decoded = jsonDecode(body);
+      final decoded = jsonDecode(utf8.decode(body));
       return decoded is Map<String, dynamic> ? decoded : null;
     } on FormatException {
       return null;

@@ -8,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import 'support/fakes.dart';
+
 /// Answers Hesabe gave on the sandbox in November 2026, replayed without a
 /// network.
 void main() {
@@ -32,6 +34,16 @@ void main() {
       pause: (_) async {},
     );
   }
+
+  /// A client that gets [response] for every request, or has [response]
+  /// thrown at it when it is not a response.
+  HesabeClient answering(Object response) => HesabeClient.withPause(
+    environment: HesabeEnvironment.sandbox,
+    httpClient: MockClient(
+      (_) async => response is http.Response ? response : throw response,
+    ),
+    pause: (_) async {},
+  );
 
   group('Session', () {
     test('takes the hex data', () {
@@ -322,6 +334,57 @@ void main() {
       );
     });
 
+    test('a lookup that throws anything is unconfirmed', () async {
+      for (final thrown in [
+        StateError('not a HesabeError'),
+        const FormatException('Invalid media type'),
+        const SocketException('Connection reset'),
+      ]) {
+        final result = await answering(thrown)
+            .settle(token: '84221700000000000000000000003', afterReturn: false);
+        expect(result, isA<PaymentUnconfirmed>(), reason: '$thrown');
+        expect(
+          (result as PaymentUnconfirmed).error,
+          isA<HesabeConnectionError>(),
+        );
+      }
+    });
+
+    test('a body that is not UTF-8 is no answer', () async {
+      final garbled = http.Response.bytes(
+        const [0x7B, 0xFF, 0xFE, 0x7D],
+        200,
+        headers: const {'content-type': 'application/json; charset=utf-8'},
+      );
+      await expectLater(
+        answering(garbled).details(HesabeSession(data: hex)),
+        throwsA(const HesabeError.rejected('Hesabe answered HTTP 200')),
+      );
+      await expectLater(
+        answering(garbled).transactions(token: '8422171'),
+        throwsA(const HesabeError.connection('Hesabe answered HTTP 200')),
+      );
+      expect(
+        await answering(garbled).settle(token: '8422171', afterReturn: true),
+        const PaymentResult.unconfirmed(
+          HesabeError.connection('Hesabe answered HTTP 200'),
+        ),
+      );
+    });
+
+    test('a Content-Type that cannot be parsed does not matter', () async {
+      final answer = http.Response.bytes(
+        utf8.encode(fixture('enquiry-paid')),
+        200,
+        headers: const {'content-type': 'application/json; charset'},
+      );
+      expect(() => answer.body, throwsFormatException);
+      expect(
+        await answering(answer).settle(token: '8422171', afterReturn: true),
+        isA<PaymentPaid>(),
+      );
+    });
+
     test('a failed attempt is reported as failed', () async {
       const failed =
           '{"status":true,"data":{"data":[{"status":"FAILED",'
@@ -432,6 +495,18 @@ void main() {
 
       await HesabePendingPayments.resolve('a1');
       expect(await tokens(), isEmpty);
+    });
+
+    test('a store that cannot be reached is an empty list', () async {
+      SharedPreferencesAsyncPlatform.instance = FakePreferences()
+        ..isBroken = true;
+
+      await HesabePendingPayments.track(
+        PendingPayment(token: 'a1', environment: HesabeEnvironment.sandbox),
+      );
+      expect(await HesabePendingPayments.all(), isEmpty);
+      await HesabePendingPayments.resolve('a1');
+      expect(await client([(200, '')]).recoverPayments(), isEmpty);
     });
   });
 }

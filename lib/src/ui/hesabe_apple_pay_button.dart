@@ -212,8 +212,15 @@ final class _HesabeApplePayButtonState extends State<HesabeApplePayButton> {
         _token = details.token;
         _pageURL = url;
       });
-    } on HesabeError catch (error) {
-      if (mounted && load == _loads) _fail(error.description);
+    } catch (error) {
+      // Any error ends on the retry: the stand-in takes no taps, so a button
+      // left on it could never be used.
+      if (!mounted || load != _loads) return;
+      _fail(
+        error is HesabeError
+            ? error.description
+            : 'the session could not be read (${error.runtimeType})',
+      );
     }
   }
 

@@ -52,6 +52,17 @@ final class HesabeCheckoutSheet {
   }) : strings = strings ?? HesabeStrings.automatic,
        _client = HesabeClient(environment: configuration.environment);
 
+  /// A sheet that asks Hesabe through [client], so a test can answer for
+  /// Hesabe.
+  @visibleForTesting
+  HesabeCheckoutSheet.withClient({
+    required this.configuration,
+    required this._client,
+    HesabeStrings? strings,
+    this.brightness,
+    this.accentColor,
+  }) : strings = strings ?? HesabeStrings.automatic;
+
   final HesabeConfiguration configuration;
   final HesabeStrings strings;
   final Brightness? brightness;
@@ -101,8 +112,8 @@ final class HesabeCheckoutSheet {
         onResult: done.complete,
       ),
     );
-    unawaited(navigator.push(route));
     try {
+      unawaited(navigator.push(route));
       final result = await done.future;
       if (route.isActive) {
         if (route.isCurrent) {
@@ -220,6 +231,10 @@ final class _CheckoutState extends State<_Checkout> {
   bool _hasPrefetched = false;
   bool _isGone = false;
 
+  /// True from the moment the payment page is asked for. From then on money
+  /// can move, so nothing ends the checkout as "not started".
+  bool _hasOpenedPage = false;
+
   HesabeConfiguration get _configuration => widget.sheet.configuration;
   HesabeStrings get _strings => widget.sheet.strings;
   HesabeClient get _client => widget.sheet._client;
@@ -258,7 +273,25 @@ final class _CheckoutState extends State<_Checkout> {
 
   // The flow
 
+  /// Runs the checkout and always ends with a result. An error the flow did
+  /// not expect must not leave the sheet on screen with Cancel switched off
+  /// and every later checkout refused.
   Future<PaymentResult> _run() async {
+    try {
+      return await _flow();
+    } catch (failure) {
+      final error = failure is HesabeError
+          ? failure
+          : HesabeError.connection(
+              'the checkout stopped (${failure.runtimeType})',
+            );
+      return _hasOpenedPage
+          ? PaymentResult.unconfirmed(error)
+          : PaymentResult.notStarted(error);
+    }
+  }
+
+  Future<PaymentResult> _flow() async {
     final (details, ended) = await _read();
     if (details == null) return ended ?? const PaymentResult.canceled();
 
@@ -321,6 +354,7 @@ final class _CheckoutState extends State<_Checkout> {
           : _configuration.merchantDisplayName ?? method?.displayName,
       loadingMessage: _strings.opening(method, inCardForm: usesCardForm),
     );
+    _hasOpenedPage = true;
     final outcome = await _pay(paying);
 
     _show(paying.covered(Status.loading(_strings.confirming)));
@@ -379,7 +413,12 @@ final class _CheckoutState extends State<_Checkout> {
         _onCancel = null;
         if (details == null) return (null, const PaymentResult.canceled());
         return (details, null);
-      } on HesabeError catch (error) {
+      } catch (failure) {
+        final error = failure is HesabeError
+            ? failure
+            : HesabeError.connection(
+                'the session could not be read (${failure.runtimeType})',
+              );
         // Reading a session changes nothing at Hesabe, so a lost connection is
         // tried again in place. A session Hesabe refused stays refused.
         if (error is! HesabeConnectionError || !await _offerRetry(error)) {

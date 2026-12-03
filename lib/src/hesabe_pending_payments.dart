@@ -58,6 +58,10 @@ final class PendingPayment {
 /// and removed only when Hesabe reports the payment paid, failed or never
 /// attempted. What is left is settled by `HesabeClient.recoverPayments()` at
 /// the next launch.
+///
+/// None of its calls throws. The list is a second way to learn how a payment
+/// ended, and a device that cannot read or write it still takes the payment:
+/// a list that cannot be read is empty, and a write that fails is dropped.
 abstract final class HesabePendingPayments {
   static const _storageKey = 'com.hesabe.sdk.pendingPayments';
 
@@ -65,12 +69,12 @@ abstract final class HesabePendingPayments {
 
   /// Payments still waiting for an outcome, oldest first.
   static Future<List<PendingPayment>> all() async {
-    final text = await _store.getString(_storageKey);
-    if (text == null) return [];
     final Object? decoded;
     try {
+      final text = await _store.getString(_storageKey);
+      if (text == null) return [];
       decoded = jsonDecode(text);
-    } on FormatException {
+    } catch (_) {
       return [];
     }
     if (decoded is! List) return [];
@@ -103,9 +107,14 @@ abstract final class HesabePendingPayments {
     await _write([...pending, payment]);
   }
 
-  static Future<void> _write(Iterable<PendingPayment> pending) =>
-      _store.setString(
+  static Future<void> _write(Iterable<PendingPayment> pending) async {
+    try {
+      await _store.setString(
         _storageKey,
         jsonEncode([for (final payment in pending) payment._toJson()]),
       );
+    } catch (_) {
+      // See the class comment: the payment goes on without the list.
+    }
+  }
 }
