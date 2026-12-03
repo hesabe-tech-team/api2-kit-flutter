@@ -298,18 +298,21 @@ final class _CheckoutState extends State<_Checkout> {
           ? PaymentResult.unconfirmed(error)
           : PaymentResult.notStarted(error);
     } finally {
-      // The result is handed over only when the clearing is done, so it
-      // cannot run into the next payment.
+      // The result is handed over when the clearing is done, so the app's
+      // next step finds the store cleared.
       await _clearWebData();
     }
   }
 
   /// Clears what the payment's pages stored in the web views' store. It runs
-  /// once, however often it is asked for.
+  /// once, however often it is asked for, and holds the result for five
+  /// seconds at most. A clear that is still running then finishes on its own,
+  /// and the next payment's page waits for its own clearing before it opens.
   Future<void> _clearWebData() => _cleared ??= () async {
     final webView = _webView;
     if (webView == null || !_configuration.clearsWebData) return;
-    await PaymentWebView.clearWebData(webView);
+    await PaymentWebView.clearWebData(webView)
+        .timeout(const Duration(seconds: 5), onTimeout: () {});
   }();
 
   Future<PaymentResult> _flow() async {

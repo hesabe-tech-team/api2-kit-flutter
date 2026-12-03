@@ -97,8 +97,8 @@ final class PaymentWebView extends StatefulWidget {
   /// cleared before the payment and after it, and with it what the app's
   /// other web views stored.
   ///
-  /// It never throws, and it gives up after five seconds: the result of a
-  /// payment does not wait on it for longer.
+  /// It never throws. It ends when the three clears have ended, and a caller
+  /// that cannot wait that long puts its own limit on it.
   static Future<void> clearWebData(WebViewController controller) async {
     Future<void> attempt(Future<void> Function() clear) async {
       try {
@@ -112,7 +112,7 @@ final class PaymentWebView extends StatefulWidget {
       attempt(() => WebViewCookieManager().clearCookies()),
       attempt(controller.clearCache),
       attempt(controller.clearLocalStorage),
-    ]).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+    ]);
   }
 
   @override
@@ -203,7 +203,10 @@ final class PaymentWebViewState extends State<PaymentWebView> {
       // sheet's background shows through in light and dark mode.
       await _controller.setBackgroundColor(background);
       // An app that was closed in the middle of a payment never cleared what
-      // that payment's pages stored. It does not outlive this one.
+      // that payment's pages stored. It does not outlive this one. The page
+      // waits for the clearing however long it takes: a clear that landed
+      // while the page loaded would take the page's own cookies. Cancel
+      // stays in the bar meanwhile.
       if (widget.clearsWebData) await PaymentWebView.clearWebData(_controller);
       // The flow can end while the web view is set up: Cancel, or a sheet the
       // app took off screen.

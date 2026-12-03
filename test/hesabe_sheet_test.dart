@@ -209,6 +209,46 @@ void main() {
       expect(webViews.log.sublist(5), unorderedEquals(everything));
     });
 
+    testWidgets('is cleared before the page opens, however long that takes', (
+      tester,
+    ) async {
+      final cleared = webViews.clearing = Completer<void>();
+      final results = await present(tester, sheet([details, notFound]));
+
+      // A clear that landed while the page loaded would take the page's own
+      // cookies, so the page waits behind the loader.
+      await pumpFor(tester, 8000);
+      expect(webViews.log, isEmpty);
+      expect(find.text('Connecting to KNET…'), findsOneWidget);
+
+      cleared.complete();
+      webViews.clearing = null;
+      await pumpFor(tester);
+      expect(webViews.log.sublist(0, 3), unorderedEquals(everything));
+      expect(webViews.log.sublist(3), [payment]);
+
+      await tester.tap(find.text('Cancel'));
+      await pumpFor(tester);
+      expect(results.single, const PaymentResult.canceled());
+    });
+
+    testWidgets('can be left with Cancel while the clearing runs', (
+      tester,
+    ) async {
+      webViews.clearing = Completer<void>();
+      final results = await present(tester, sheet([details, notFound]));
+
+      await tester.tap(find.text('Cancel'));
+      // One lookup, then the five seconds the result waits for the clearing.
+      await pumpFor(tester, 6000);
+
+      expect(results.single, const PaymentResult.canceled());
+      // The page was never asked for.
+      expect(webViews.page.loaded.map((url) => url.toString()), [
+        'about:blank',
+      ]);
+    });
+
     testWidgets('does not hold the result for longer than five seconds', (
       tester,
     ) async {
