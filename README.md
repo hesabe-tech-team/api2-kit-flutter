@@ -32,11 +32,14 @@ Status, December 2026:
   Hesabe's sandbox on 3 December 2026: KNET paid, canceled and failed; a card paid in the
   card form through 3-D Secure, and failed; the method list; the Indirect Method page; a
   card saved with and without a charge, charged and removed; a payment settled at the
-  next launch. [What has been run](docs/HOW-IT-WORKS.md#what-has-been-run) lists each run
-  and its result.
-- Not run: anything on iOS beyond the simulator build, so the payment page on iOS, the
-  Apple Pay button and the iPad are unproven; a production account; a hand-off to a
-  banking app.
+  next launch.
+- Run through the example on an iPhone simulator (iOS 18.5) in GitHub Actions against
+  the sandbox on 3 December 2026: KNET paid and canceled, a card paid in the card form
+  through 3-D Secure, and the method list.
+- [What has been run](docs/HOW-IT-WORKS.md#what-has-been-run) lists each run and its
+  result.
+- Not run: a phone or a tablet in the hand, on either platform; the Apple Pay button; an
+  iPad; saved cards on iOS; a production account; a hand-off to a banking app.
 
 ## What you need before starting
 

@@ -158,8 +158,9 @@ The SDK reads the gateway from the session and does not ask the app to know it:
 Hesabe answers a card form request that carries a desktop user agent with HTTP 403: a
 Windows browser's, and the Macintosh one an iPad web view sends when it asks for desktop
 pages (curl, sandbox, December 2026). An Android web view is served the form on a phone
-and on a tablet-sized display. [What the web view has to do](#what-the-web-view-has-to-do) says how the
-SDK asks for the mobile page.
+and on a tablet-sized display.
+[What the web view has to do](#what-the-web-view-has-to-do) says how the SDK asks for
+the mobile page.
 
 ## How the result is decided
 
@@ -339,7 +340,7 @@ report the same things. This is what differs:
 
 | | iOS | Android |
 |---|---|---|
-| Where the return URL shows | In the navigation request callback, which cancels the navigation, in the page-started callback and in the web view's URL change. A server redirect shows in the URL change: the plugin does not surface WebKit's server-redirect callback. Not run. | In the navigation request callback, which Android calls for server redirects too. The page-started callback and the URL change are a second net. Every return in the runs below showed in the navigation request (Android 16, web view 133). |
+| Where the return URL shows | In the navigation request callback, which cancels the navigation, in the page-started callback and in the web view's URL change. A server redirect shows in the URL change: the plugin does not surface WebKit's server-redirect callback. The returns in the simulator runs below ended the payment. Which callback saw them first was not recorded. | In the navigation request callback, which Android calls for server redirects too. The page-started callback and the URL change are a second net. Every return in the runs below showed in the navigation request (Android 16, web view 133). |
 | The request to your return URL | May already have left the device when the redirect shows. Its answer is never read or shown. | Is never made: the navigation is cancelled before the request. |
 | When the first page counts as loaded | When the page finishes. | When a page that started after the last allowed navigation finishes. The web view reports each navigation the plugin cancelled as a finished page. |
 | A custom-scheme link | Goes to the system through `url_launcher`. | Goes to the system through `url_launcher`. An `intent://` link is rebuilt with the scheme it names and opened the same way. The package, the action and the extras it names are not passed on. When no app takes it and the link names an https `S.browser_fallback_url`, that page opens in place. |
@@ -453,20 +454,40 @@ read, for the run with the network off, a session presented twice, for the paid 
 and a desktop user agent on the web view. The screenshots in these documents are from
 the same day's runs.
 
+Through the example on an iPhone simulator (iOS 18.5, Xcode 16.4, a debug build) in
+GitHub Actions, against the sandbox, on 3 December 2026. A UI test typed into the pages:
+
+| Run | How it ended |
+|---|---|
+| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` |
+| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL` |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe |
+| The method list, then Visa / Mastercard | The card form opened |
+
+The simulator ran twice. In the first run the first payment page after the simulator
+started never loaded: the sheet stayed on "Connecting to KNET…" with Cancel in its bar.
+The tests after it passed: the card was paid, the method list showed and KNET's page
+opened. In the second run the simulator's browser was opened once before the example
+was installed, and all four passed. Why the first page did not load was not
+established.
+
 Not run:
 
-- Anything on iOS beyond the simulator build. Return detection, the clearing of web data
-  and the mobile user agent on iOS are written from the source of
-  `webview_flutter_wkwebview` 3.27.2 and have not been run. The Apple Pay button has not
-  been run on a device, and nothing has been run on an iPad.
+- A phone or a tablet in the hand. Every run was on an emulator or a simulator, and the
+  tablet-sized run was the phone emulator with its display set to 800 by 1280 logical
+  pixels.
+- The Apple Pay button, on a device or a simulator. An iPad, and so the mobile user
+  agent the SDK sets there. Saved cards, the Indirect Method page, Arabic and recovery at
+  launch on iOS.
+- Whether anything of the payment pages stays in the web views' store after a payment.
+  The clearing is called on both platforms. What it leaves was not read.
 - A production account.
 - A hand-off to a banking app, an `intent://` link and a page opened with
   `target="_blank"`: the sandbox's pages have none.
-- `PaymentPending` and `PaymentUnconfirmed` on a device. The unit tests cover how they
-  are decided.
+- `PaymentPending` and `PaymentUnconfirmed` in a run. The unit tests cover how they are
+  decided.
 - A web content process that stops during a payment.
-- A tablet device: the tablet-sized run was the phone emulator with its display set to
-  800 by 1280 logical pixels. Flutter before 3.50.1.
+- Flutter before 3.50.1.
 
 Taken from the Hesabe iOS SDK's runs in November 2026 and not repeated here: what the
 documents say about Apple Pay, about a session on the other environment, and about a
