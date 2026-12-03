@@ -23,8 +23,10 @@ The screenshots in this guide are from an Android emulator.
 
 - Flutter 3.47 or later. `pubspec.yaml` asks for Dart 3.13. The SDK was built and run on
   Flutter 3.50.1 with Dart 3.14.0.
-- Android 7.0 (API 24) or later.
-- iOS 15 or later, which is what a Flutter 3.50 app targets.
+- Android: a `minSdk` of 24 (Android 7.0) or higher, which is Flutter 3.50's default.
+  That is the floor the example builds for. Payments were run on Android 16 only.
+- iOS: a deployment target of iOS 15 or later, which is what the example builds for.
+  Payments were run on iOS 18.5 only, in a simulator.
 - No native code of its own and no platform channel: the package is pure Dart.
 - No Material and no Cupertino widgets. The SDK draws its screens with
   `package:flutter/widgets.dart` alone, so it fits an app on
@@ -802,6 +804,9 @@ As run through the example on 3 December 2026:
   returns `PaymentFailed`.
 - The card form refuses a card the customer has already saved. Remove the saved card
   before you save the test card again.
+
+From the Hesabe iOS SDK's runs in November 2026, not repeated with this SDK:
+
 - A sandbox session is paid on `sandbox.hesabe.com` only, and a production session on
   `api.hesabe.com` only.
 - Apple Pay is tested on production. See
@@ -874,7 +879,8 @@ from a value the app sends. The stand-in's own order references start with `FLT-
 - `PaymentNotStarted` with a `HesabeRejectedError`: Hesabe refused the session, and the
   message is Hesabe's own. "Invalid encrypted data format" is a string that is not
   `response.data`. "Checkout session not found or already processed" is a session that
-  was already paid. A session is also refused on the environment that did not create it.
+  was already paid. The iOS SDK's runs saw a session refused on the environment that did
+  not create it, which was not repeated with this SDK.
 - `PaymentNotStarted` with a `HesabeConfigurationError`, "none of the requested payment
   methods is enabled for this session": the methods you passed are not enabled on the
   account. Ask Hesabe to enable them. On Android the Apple Pay types never count.

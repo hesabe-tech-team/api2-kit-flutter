@@ -24,22 +24,28 @@ keyless design, the same public names and the same results.
 
 Status, December 2026:
 
-- Unit tests: 32, of which 25 are the iOS SDK's tests ported with the same fixtures. They
+- Unit tests: 62, of which 25 are the iOS SDK's tests ported with the same fixtures. They
   run on every push in GitHub Actions, with `flutter analyze` for the SDK and the
   example.
 - The example builds for Android and for the iOS simulator in GitHub Actions.
 - Run through the example on an Android emulator (Android 16, web view 133) against
-  Hesabe's sandbox on 3 December 2026: KNET paid, canceled and failed; a card paid in the
-  card form through 3-D Secure, and failed; the method list; the Indirect Method page; a
-  card saved with and without a charge, charged and removed; a payment settled at the
-  next launch.
+  Hesabe's sandbox on 4 December 2026, from a build of commit `227b146`, the last one
+  that changes the code: KNET paid and canceled; a card paid in the card form through
+  3-D Secure; the Indirect Method page; a card saved with and without a charge, charged
+  and removed.
+- Run on 3 December from builds of the working tree, and not repeated on that
+  commit: KNET failed, a card failed, the method list, a payment settled at the next
+  launch.
 - Run through the example on an iPhone simulator (iOS 18.5) in GitHub Actions against
-  the sandbox on 3 December 2026: KNET paid and canceled, a card paid in the card form
-  through 3-D Secure, and the method list.
+  the sandbox on 4 December 2026, at the same commit, twice: KNET paid and canceled, a
+  card paid in the card form through 3-D Secure, and the method list. Each passed in at
+  least one of the two runs. In each run one test did not finish, where WebKit's
+  processes on the simulator started late or stopped responding.
 - [What has been run](docs/HOW-IT-WORKS.md#what-has-been-run) lists each run and its
   result.
-- Not run: a phone or a tablet in the hand, on either platform; the Apple Pay button; an
-  iPad; saved cards on iOS; a production account; a hand-off to a banking app.
+- Not run: an Android version other than 16 or an iOS version other than 18.5; a phone
+  or a tablet in the hand, on either platform; the Apple Pay button; an iPad; saved cards
+  on iOS; a production account; a hand-off to a banking app.
 
 ## What you need before starting
 
@@ -53,8 +59,8 @@ Status, December 2026:
    support@hesabe.com), and a domain of yours that Hesabe has registered with Apple (email
    itsupport@hesabe.com), where you host
    [`hosting/apple-pay.html`](hosting/apple-pay.html).
-5. Flutter 3.47 or later. The SDK supports Android 7.0 (API 24) and later, and iOS 15 and
-   later.
+5. Flutter 3.47 or later. The example builds for Android 7.0 (API 24) and later and for
+   iOS 15 and later. Payments were run on Android 16 and on iOS 18.5 only.
 
 ## Step 1. Create the session on your server
 
@@ -523,7 +529,8 @@ The Hesabe calls, as run on the sandbox in December 2026:
 - `PaymentNotStarted` with a `HesabeRejectedError`: Hesabe refused the session, and the
   message is Hesabe's own. "Invalid encrypted data format" is a string that is not
   `response.data`. "Checkout session not found or already processed" is a session that
-  was already paid. A session is also refused on the environment that did not create it.
+  was already paid. The iOS SDK's runs saw a session refused on the environment that did
+  not create it, which was not repeated with this SDK.
 - `PaymentNotStarted` with a `HesabeConfigurationError`, "none of the requested payment
   methods is enabled for this session": the methods you passed are not enabled on the
   account. Ask Hesabe to enable them. On Android the Apple Pay types never count.

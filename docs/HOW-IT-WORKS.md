@@ -382,7 +382,7 @@ report the same things. This is what differs:
 
 | | iOS | Android |
 |---|---|---|
-| Where the return URL shows | In the navigation request callback, which cancels the navigation, in the page-started callback and in the web view's URL change. A server redirect shows in the URL change: the plugin does not surface WebKit's server-redirect callback. The returns in the simulator runs below ended the payment. Which callback saw them first was not recorded. | In the navigation request callback, which Android calls for server redirects too. The page-started callback and the URL change are a second net. Every return in the runs below showed in the navigation request (Android 16, web view 133). |
+| Where the return URL shows | In the navigation request callback, which cancels the navigation, in the page-started callback and in the web view's URL change. A server redirect shows in the URL change: the plugin does not surface WebKit's server-redirect callback. In the simulator runs with the callbacks printed, KNET's return, a server redirect, showed first in the URL change, and the card form's return showed first in the navigation request. | In the navigation request callback, which Android calls for server redirects too. The page-started callback and the URL change are a second net. Every return in the runs below showed in the navigation request (Android 16, web view 133). |
 | The request to your return URL | May already have left the device when the redirect shows. Its answer is never read or shown. | Is never made: the navigation is cancelled before the request. |
 | When the first page counts as loaded | When the page finishes. | When a page that started after the last allowed navigation finishes. The web view reports each navigation the plugin cancelled as a finished page. |
 | A custom-scheme link | Goes to the system through `url_launcher`. | Goes to the system through `url_launcher`. An `intent://` link is rebuilt with the scheme it names and opened the same way. The package, the action and the extras it names are not passed on. When no app takes it and the link names an https `S.browser_fallback_url`, that page opens in place. |
@@ -398,7 +398,7 @@ As run on the sandbox in December 2026:
 | Call | Who makes it | Answer |
 |---|---|---|
 | `POST checkout` | Your server | The session's `token` and `response.data`. |
-| `GET api/checkout-details?data=<data>` | The SDK | The session's token, amount, currency and enabled payment types. A refusal with Hesabe's message otherwise: HTTP 400 "Invalid encrypted data format" for a string that is not a session, "Checkout session not found or already processed" for a session that was paid. |
+| `GET api/checkout-details?data=<data>` | The SDK | The session's token, amount, currency and enabled payment types. A refusal with Hesabe's message otherwise: HTTP 400 "Invalid encrypted data format" for a string that is not a session, HTTP 404 "Checkout session not found or already processed" for a session that was paid (3 December 2026). |
 | `GET payment?data=<data>` | The SDK | Hesabe's page with every method. |
 | `GET payment?data=<data>&paymentType=1` | The SDK | A redirect straight to KNET. |
 | `GET pay/webview?data=<data>&locale=en` | The SDK | The embedded card form. HTTP 403 to a desktop user agent. |
@@ -459,31 +459,64 @@ The hosts an app using the SDK reaches:
 
 ## What has been run
 
+The code that was run is commit `227b146` of this repository, the last one that changes
+`lib/` or `example/`. The commits after it change documents only.
+
 In GitHub Actions, on every push: `dart format`, `flutter analyze` for the SDK and for
-the example, the 32 unit tests, a debug build of the example for Android and a build for
+the example, the 62 unit tests, a debug build of the example for Android and a build for
 the iOS simulator. Twenty-five of the tests are the Hesabe iOS SDK's, ported with the
-same fixtures.
+same fixtures. The others drive the sheet, the web view's callbacks, the Apple Pay button
+and the pending-payment store with a test standing in for the web view, the system's
+link opener, the device's store and Hesabe.
+
+### On Android, at commit `227b146`
 
 Through the example on an Android emulator (Android 16, web view 133, Flutter 3.50.1, a
-debug build) against Hesabe's sandbox, on 3 December 2026. Every payment ended on the
-example's result screen, with the SDK's answer and the server's in agreement:
+debug build of commit `227b146`) against Hesabe's sandbox, on 4 December 2026. "The SDK"
+is the result `present` returned. "The server" is what the example's stand-in server read
+from Hesabe by the session's token:
+
+| Run | The SDK | The server |
+|---|---|---|
+| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe | `NOT_FOUND` |
+| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| A card saved with amount `0.000` | `PaymentCardSaved`, `AUTHORIZED` | `AUTHORIZED` |
+| A charge on the saved card, by the stand-in server | Not involved | `CAPTURED` |
+| The saved card removed | Not involved | The list is empty |
+| A card paid with the consent box ticked | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL`, and the card is in the list |
+| No methods: Hesabe's Indirect Method page, then KNET | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+
+What the pages stored, on the same emulator and the same build. One payment wrote each
+kind of data on KNET's test page, and the next payment read it there:
+
+| What was written | In the next payment | With `clearsWebData: false` |
+|---|---|---|
+| A cookie | Gone | There |
+| A local storage value | Gone | There |
+| An IndexedDB record | Gone | There |
+| A Cache Storage entry | There | There |
+| A session storage value | Gone | Gone |
+
+With the clearing on, the app was also stopped in the middle of a payment that had
+written all five. The next payment read the Cache Storage entry and nothing else. The
+column for `clearsWebData: false` is from a build of `227b146` with that one line added
+to the example's configuration.
+
+### On Android, before commit `f74e1c0`
+
+On 3 December 2026 the example ran these on the same emulator, against the sandbox.
+They ran from builds of the working tree as it stood before commit `f74e1c0`, not from
+a commit, and were not repeated on `227b146`:
 
 | Run | How it ended |
 |---|---|
-| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` |
-| KNET again, through a release build | `PaymentPaid`, `SUCCESSFUL` |
-| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe |
+| KNET through a release build | `PaymentPaid`, `SUCCESSFUL` |
 | KNET, Android's Back before paying | `PaymentCanceled`, after one lookup |
 | KNET, the Cancel button on KNET's own page | `PaymentFailed`, `FAILED` |
-| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL`, through MPGS |
 | A card in the card form, 3-D Secure answering "(N)", then Cancel | `PaymentFailed`, `FAILED` |
 | The method list, then KNET | `PaymentPaid` |
 | The method list, then Visa / Mastercard | The card form, then `PaymentPaid` |
-| No methods: Hesabe's Indirect Method page, then KNET | `PaymentPaid` |
-| A card saved with amount `0.000` | `PaymentCardSaved`, `AUTHORIZED` |
-| A charge on the saved card, by the stand-in server | `CAPTURED` |
-| The saved card removed | The list is empty |
-| A card paid with the consent box ticked | `PaymentPaid`, and the card is in the list |
 | A card the customer had already saved | The form refuses it: "This card is already saved." |
 | The app stopped after KNET's Confirm, then started again | `recoverPayments()` returned the payment as paid |
 | The network off while the sheet read the session | "Try again" in the sheet. With the network back, it opened KNET. |
@@ -495,35 +528,77 @@ example's result screen, with the SDK's answer and the server's in agreement:
 Three of these runs used a build changed for the test: a delay before the session is
 read, for the run with the network off, a session presented twice, for the paid session,
 and a desktop user agent on the web view. The screenshots in these documents are from
-the same day's runs.
+the working-tree runs of that day.
+
+### On an iPhone simulator
 
 Through the example on an iPhone simulator (iOS 18.5, Xcode 16.4, a debug build) in
-GitHub Actions, against the sandbox, on 3 December 2026. A UI test typed into the pages:
+GitHub Actions, against the sandbox. A UI test typed into the pages. Every run booted a
+new simulator and installed the example on it.
 
-| Run | How it ended |
-|---|---|
-| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` |
-| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL` |
-| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe |
-| The method list, then Visa / Mastercard | The card form opened |
+At commit `227b146`, on 4 December 2026, with nothing opened on the simulator before the
+example. The four tests ran twice: on the code as it is, and with a print added to each
+web view callback.
 
-The simulator ran twice. In the first run the first payment page after the simulator
-started never loaded: the sheet stayed on "Connecting to KNET…" with Cancel in its bar.
-The tests after it passed: the card was paid, the method list showed and KNET's page
-opened. In the second run the simulator's browser was opened once before the example
-was installed, and all four passed. Why the first page did not load was not
-established.
+| Test | The code as it is | With the callbacks printed |
+|---|---|---|
+| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL`. The server: `SUCCESSFUL`. | KNET's page loaded and was not drawn. The test could not type into it. |
+| A card in the card form, 3-D Secure answering "(Y)" | The form opened about two minutes after the tap. The test waits 90 seconds and had stopped. | `PaymentPaid`, `SUCCESSFUL`. The server: `SUCCESSFUL`. |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`. The server: `NOT_FOUND`. | `PaymentCanceled`. The server: `NOT_FOUND`. |
+| The method list, then Visa / Mastercard | The card form opened | The card form opened |
 
-Not run:
+What WebKit's log says about the two tests that did not finish:
 
+- KNET's page that was not drawn: every callback fired, the navigation request, the page
+  start, the URL changes of the redirects and the page finish, 39 seconds after the web
+  view was set up. After that WebKit reported its GPU process unresponsive twice and
+  started it again.
+- The card form that opened late: WebKit's networking process took 97 seconds to start
+  and its GPU process 104 seconds. The page was asked for two seconds after the
+  networking process was up, and it finished loading six seconds later.
+- The machine the simulator ran on reached `sandbox.hesabe.com` and KNET's test host with
+  curl in under two seconds, in both runs.
+
+The clearing before the page, in the run with the prints: 20 seconds for the first
+payment, while WebKit's networking process started, and 4 to 5 seconds for the next
+three. On the Android emulator KNET's page showed about 7 seconds after the tap with the
+clearing on and with it off. The clearing was not timed on a device.
+
+Earlier simulator runs, on 3 and 4 December 2026:
+
+- At commit `a145571`, with nothing opened first: the first payment page never loaded.
+  The sheet stayed on "Connecting to KNET…" with Cancel in its bar. The three tests after
+  it reached their pages. That run kept no log, and why the page did not load was not
+  established.
+- At commit `a145571`, with the simulator's browser opened once before the example was
+  installed: all four tests passed.
+- At commit `89ba0b0`, with nothing opened first, on the code as it is and with the
+  callbacks printed: all four passed both times. KNET's page, the first after the
+  simulator started, showed about 40 seconds after the tap, and WebKit's processes took
+  12 to 22 seconds to start. One of the two had to be started twice: the first time the
+  UI test runner timed out waiting for the simulator, before any test.
+
+In the five runs after the first, every first page loaded. One was not drawn and one
+took two minutes, as the table says.
+
+### Not run
+
+- Android before 16 and iOS before 18.5. Android 7.0 (API 24) and iOS 15 are the floors
+  the example builds for. No payment was run on them.
 - A phone or a tablet in the hand. Every run was on an emulator or a simulator, and the
   tablet-sized run was the phone emulator with its display set to 800 by 1280 logical
   pixels.
 - The Apple Pay button, on a device or a simulator. An iPad, and so the mobile user
   agent the SDK sets there. Saved cards, the Indirect Method page, Arabic and recovery at
   launch on iOS.
-- Whether anything of the payment pages stays in the web views' store after a payment.
-  The clearing is called on both platforms. What it leaves was not read.
+- The first payment after a cold start on an iPhone in the hand, and how long the
+  clearing takes there.
+- What the clearing leaves on iOS. The iOS column of
+  [What the clearing removes](#what-the-clearing-removes) is read from the plugin's
+  source. On Android the HTTP cache was not read back.
+- A page that fails in the middle of a payment, a sheet the app takes off screen, a
+  return URL with a custom scheme, and a link the page cannot hand to the system. The
+  unit tests cover them with a test standing in for the web view.
 - A production account.
 - A hand-off to a banking app, an `intent://` link and a page opened with
   `target="_blank"`: the sandbox's pages have none.
