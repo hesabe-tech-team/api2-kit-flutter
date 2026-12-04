@@ -463,8 +463,8 @@ The code that was run is commit `227b146` of this repository, the last one that 
 `lib/` or `example/`. The commits after it change documents only.
 
 In GitHub Actions, on every push: `dart format`, `flutter analyze` for the SDK and for
-the example, the 62 unit tests, a debug build of the example for Android and a build for
-the iOS simulator. Twenty-five of the tests are the Hesabe iOS SDK's, ported with the
+the example, the 63 unit tests, a debug build of the example for Android and a build for
+the iOS simulator. Twenty-six of the tests are the Hesabe iOS SDK's, ported with the
 same fixtures. The others drive the sheet, the web view's callbacks, the Apple Pay button
 and the pending-payment store with a test standing in for the web view, the system's
 link opener, the device's store and Hesabe.

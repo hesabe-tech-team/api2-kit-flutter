@@ -489,6 +489,34 @@ void main() {
         isFalse,
       );
     });
+
+    test('match an app\'s own scheme and no look-alike', () {
+      final app = ReturnURLs(Uri.parse('myshop://hesabe/return'));
+      expect(
+        app.matches(Uri.parse('myshop://hesabe/return?data=9e5a')),
+        isTrue,
+      );
+      expect(app.matches(Uri.parse('MYSHOP://HESABE/return/')), isTrue);
+      expect(
+        app.matches(Uri.parse('https://hesabe/return?data=9e5a')),
+        isFalse,
+      );
+      expect(app.matches(Uri.parse('myshop://hesabe/other')), isFalse);
+
+      final noHost = ReturnURLs(Uri.parse('myshop:/return'));
+      expect(noHost.matches(Uri.parse('myshop:/return?data=9e5a')), isTrue);
+
+      final web = ReturnURLs(Uri.parse('https://example.com/return'));
+      expect(
+        web.matches(Uri.parse('https://example.com.example.net/return')),
+        isFalse,
+      );
+      expect(
+        web.matches(Uri.parse('https://example.com:8443/return')),
+        isFalse,
+      );
+      expect(web.matches(Uri.parse('http://example.com/return')), isFalse);
+    });
   });
 
   group('Pending payments', () {

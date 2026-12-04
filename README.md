@@ -24,7 +24,7 @@ keyless design, the same public names and the same results.
 
 Status, December 2026:
 
-- Unit tests: 62, of which 25 are the iOS SDK's tests ported with the same fixtures. They
+- Unit tests: 63, of which 26 are the iOS SDK's tests ported with the same fixtures. They
   run on every push in GitHub Actions, with `flutter analyze` for the SDK and the
   example.
 - The example builds for Android and for the iOS simulator in GitHub Actions.
