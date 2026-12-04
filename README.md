@@ -529,8 +529,7 @@ The Hesabe calls, as run on the sandbox in December 2026:
 - `PaymentNotStarted` with a `HesabeRejectedError`: Hesabe refused the session, and the
   message is Hesabe's own. "Invalid encrypted data format" is a string that is not
   `response.data`. "Checkout session not found or already processed" is a session that
-  was already paid. The iOS SDK's runs saw a session refused on the environment that did
-  not create it, which was not repeated with this SDK.
+  was already paid.
 - `PaymentNotStarted` with a `HesabeConfigurationError`, "none of the requested payment
   methods is enabled for this session": the methods you passed are not enabled on the
   account. Ask Hesabe to enable them. On Android the Apple Pay types never count.

@@ -12,8 +12,8 @@ sealed class HesabeError implements Exception {
   /// Hesabe could not be reached, or the connection dropped.
   const factory HesabeError.connection(String message) = HesabeConnectionError;
 
-  /// Hesabe refused the session: it is malformed, already used, or from the
-  /// other environment. Create a new one on your server.
+  /// Hesabe refused the session: the value is not a session, or the session was
+  /// already paid. Create a new one on your server.
   const factory HesabeError.rejected(String message) = HesabeRejectedError;
 
   /// The payment flow ended and Hesabe has no transaction for the session yet.

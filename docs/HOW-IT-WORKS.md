@@ -460,7 +460,8 @@ The hosts an app using the SDK reaches:
 ## What has been run
 
 The code that was run is commit `227b146` of this repository, the last one that changes
-`lib/` or `example/`. The commits after it change documents only.
+code in `lib/` or `example/`. The commits after it change documents, comments and tests
+only.
 
 In GitHub Actions, on every push: `dart format`, `flutter analyze` for the SDK and for
 the example, the 63 unit tests, a debug build of the example for Android and a build for
@@ -608,5 +609,5 @@ took two minutes, as the table says.
 - Flutter before 3.50.1.
 
 Taken from the Hesabe iOS SDK's runs in November 2026 and not repeated here: what the
-documents say about Apple Pay, about a session on the other environment, and about a
-second customer with the same email or mobile number.
+documents say about Apple Pay and about a second customer with the same email or mobile
+number.
