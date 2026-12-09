@@ -584,7 +584,7 @@ took two minutes, as the table says.
 
 ### Not run
 
-- Android before 16 and iOS before 18.5. Android 7.0 (API 24) and iOS 15 are the floors
+- Android before 16 and iOS before 18.5. Android 7.0 (API 24) and iOS 13 are the floors
   the example builds for. No payment was run on them.
 - A phone or a tablet in the hand. Every run was on an emulator or a simulator, and the
   tablet-sized run was the phone emulator with its display set to 800 by 1280 logical

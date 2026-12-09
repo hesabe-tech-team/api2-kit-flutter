@@ -1,7 +1,9 @@
 import 'dart:async';
 
+// Flutter 3.47 and later prefer `material_ui`. This import also runs on 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:hesabe/hesabe_ui.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
 import 'history_view.dart';
@@ -472,8 +474,9 @@ final class _CheckoutViewState extends State<CheckoutView> {
     final token = _history[id]?.token;
     if (token == null) return;
     _history.setChecking(id, true);
-    final result = await HesabeClient(environment: Config.environment)
-        .settle(token: token, afterReturn: false);
+    final result = await HesabeClient(
+      environment: Config.environment,
+    ).settle(token: token, afterReturn: false);
     switch (result) {
       case PaymentPending() || PaymentUnconfirmed():
         break; // still open: `recoverPayments()` asks again at the next launch
@@ -493,8 +496,9 @@ final class _CheckoutViewState extends State<CheckoutView> {
   /// can close the app during 3-D Secure. Hesabe is asked at every launch,
   /// and a payment it has settled since opens as a result.
   Future<void> _recover() async {
-    final settled = await HesabeClient(environment: Config.environment)
-        .recoverPayments();
+    final settled = await HesabeClient(
+      environment: Config.environment,
+    ).recoverPayments();
     if (settled.isEmpty || !mounted) return;
     final records = [
       for (final result in settled)

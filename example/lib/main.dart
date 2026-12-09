@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+// Flutter 3.47 and later prefer `material_ui`. This import also runs on 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'checkout_view.dart';

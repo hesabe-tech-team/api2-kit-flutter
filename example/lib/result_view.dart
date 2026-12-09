@@ -1,6 +1,8 @@
+// Flutter 3.47 and later prefer `material_ui`. This import also runs on 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hesabe/hesabe_ui.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'pay_button.dart';
 import 'payment_record.dart';

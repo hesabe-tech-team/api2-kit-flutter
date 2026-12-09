@@ -60,7 +60,7 @@ Status, December 2026:
    itsupport@hesabe.com), where you host
    [`hosting/apple-pay.html`](hosting/apple-pay.html).
 5. Flutter 3.35.3 or later. The example builds for Android 7.0 (API 24) and later and for
-   iOS 15 and later. Payments were run on Android 16 and on iOS 18.5 only.
+   iOS 13 and later. Payments were run on Android 16 and on iOS 18.5 only.
 
 ## Step 1. Create the session on your server
 

@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+// Flutter 3.47 and later prefer `material_ui`. This import also runs on 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 
 import 'payment_record.dart';
 import 'result_view.dart';

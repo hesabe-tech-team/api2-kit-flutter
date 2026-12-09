@@ -23,10 +23,14 @@ The screenshots in this guide are from an Android emulator.
 
 - Flutter 3.35.3 or later. `pubspec.yaml` asks for Dart 3.9. The unit tests run on
   Flutter 3.35.3 with Dart 3.9.2 and on Flutter 3.50.1 with Dart 3.14.0.
-- Android: a `minSdk` of 24 (Android 7.0) or higher, which is Flutter 3.50's default.
-  That is the floor the example builds for. Payments were run on Android 16 only.
-- iOS: a deployment target of iOS 15 or later, which is what the example builds for.
+- Android: a `minSdk` of 24 (Android 7.0) or higher, which is the default of Flutter
+  3.35.3 and of Flutter 3.50.1. That is the floor the example builds for. Payments were
+  run on Android 16 only.
+- iOS: a deployment target of iOS 13 or later. Flutter 3.35.3 creates an app for iOS 13,
+  which is what the example builds for, and Flutter 3.50.1 creates one for iOS 15.
   Payments were run on iOS 18.5 only, in a simulator.
+- The example is the app Flutter 3.35.3 builds. Its
+  [README](../example/README.md#the-flutter-version) has the steps for a newer Flutter.
 - No native code of its own and no platform channel: the package is pure Dart.
 - No Material and no Cupertino widgets. The SDK draws its screens with
   `package:flutter/widgets.dart` alone, so it fits an app on
@@ -100,12 +104,12 @@ A release build reaches Hesabe only with the `INTERNET` permission. Add this lin
 
 A debug build has the permission from the debug manifest that `flutter create` writes, so
 a missing line shows in the release build only. The app's `minSdk` is 24 or higher, which
-is Flutter 3.50's default.
+is the default of Flutter 3.35.3 and of Flutter 3.50.1.
 
 ### On iOS
 
 Nothing is added to `Info.plist`, and the app needs no entitlement. The deployment target
-is iOS 15 or later.
+is iOS 13 or later.
 
 Check: `import 'package:hesabe/hesabe_ui.dart';` compiles in a file of your app.
 
@@ -674,8 +678,9 @@ offer to pay again. Offer "Check status again", which asks Hesabe by the session
 This is the example's check:
 
 ```dart
-final result = await HesabeClient(environment: Config.environment)
-    .settle(token: token, afterReturn: false);
+final result = await HesabeClient(
+  environment: Config.environment,
+).settle(token: token, afterReturn: false);
 switch (result) {
   case PaymentPending() || PaymentUnconfirmed():
     break; // still open: `recoverPayments()` asks again at the next launch
