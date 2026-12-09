@@ -24,28 +24,36 @@ keyless design, the same public names and the same results.
 
 Status, December 2026:
 
-- Unit tests: 63, of which 26 are the iOS SDK's tests ported with the same fixtures. They
-  run on every push in GitHub Actions, with `flutter analyze` for the SDK and the
+- The SDK supports Flutter 3.35.3 and later. Unit tests: 63, of which 26 are the iOS
+  SDK's tests ported with the same fixtures. They run on every push in GitHub Actions on
+  Flutter 3.35.3 and on Flutter 3.50.1, with `flutter analyze` for the SDK and the
   example.
-- The example builds for Android and for the iOS simulator in GitHub Actions.
+- The example is the app Flutter 3.35.3 builds. GitHub Actions builds it for Android and
+  for the iOS simulator with Flutter 3.35.3, and with Flutter 3.50.1 after creating its
+  `android/` and `ios/` folders again, as
+  [the example's README](example/README.md#the-flutter-version) describes.
 - Run through the example on an Android emulator (Android 16, web view 133) against
-  Hesabe's sandbox on 4 December 2026, from a build of commit `227b146`, the last one
-  that changes the code: KNET paid and canceled; a card paid in the card form through
-  3-D Secure; the Indirect Method page; a card saved with and without a charge, charged
-  and removed.
-- Run on 3 December from builds of the working tree, and not repeated on that
-  commit: KNET failed, a card failed, the method list, a payment settled at the next
-  launch.
-- Run through the example on an iPhone simulator (iOS 18.5) in GitHub Actions against
-  the sandbox on 4 December 2026, at the same commit, twice: KNET paid and canceled, a
-  card paid in the card form through 3-D Secure, and the method list. Each passed in at
-  least one of the two runs. In each run one test did not finish, where WebKit's
-  processes on the simulator started late or stopped responding.
+  Hesabe's sandbox on 9 December 2026, from a build of commit `17e090c` with Flutter
+  3.35.3, the last commit that changes the code: KNET paid, canceled and failed; a card
+  paid in the card form through 3-D Secure, and a card failed; the method list; the
+  Indirect Method page; a card saved with and without a charge, charged and removed; a
+  payment settled at the next launch; KNET paid through a release build.
+- Run on 4 December from a build of commit `227b146` with Flutter 3.50.1: KNET paid and
+  canceled, a card paid in the card form, the Indirect Method page, and a card saved,
+  charged and removed.
+- Run through the example on an iPhone simulator (iOS 26.2) in GitHub Actions against
+  the sandbox, on 9 December 2026 from a build of commit `17e090c` with Flutter 3.35.3
+  and on 4 December from a build of commit `227b146` with Flutter 3.50.1: KNET paid and
+  canceled, a card paid in the card form through 3-D Secure, and the method list. On
+  each build every one of them passed in at least one run. In four of the runs one
+  test did not finish: WebKit's processes on the simulator started late or stopped
+  responding, or the test's typing missed a field.
 - [What has been run](docs/HOW-IT-WORKS.md#what-has-been-run) lists each run and its
   result.
-- Not run: an Android version other than 16 or an iOS version other than 18.5; a phone
+- Not run: an Android version other than 16 or an iOS version other than 26.2; a phone
   or a tablet in the hand, on either platform; the Apple Pay button; an iPad; saved cards
-  on iOS; a production account; a hand-off to a banking app.
+  on iOS; a production account; a hand-off to a banking app; a Flutter version between
+  3.35.3 and 3.50.1.
 
 ## What you need before starting
 
@@ -60,7 +68,7 @@ Status, December 2026:
    itsupport@hesabe.com), where you host
    [`hosting/apple-pay.html`](hosting/apple-pay.html).
 5. Flutter 3.35.3 or later. The example builds for Android 7.0 (API 24) and later and for
-   iOS 13 and later. Payments were run on Android 16 and on iOS 18.5 only.
+   iOS 13 and later. Payments were run on Android 16 and on iOS 26.2 only.
 
 ## Step 1. Create the session on your server
 

@@ -28,7 +28,7 @@ The screenshots in this guide are from an Android emulator.
   run on Android 16 only.
 - iOS: a deployment target of iOS 13 or later. Flutter 3.35.3 creates an app for iOS 13,
   which is what the example builds for, and Flutter 3.50.1 creates one for iOS 15.
-  Payments were run on iOS 18.5 only, in a simulator.
+  Payments were run on iOS 26.2 only, in a simulator.
 - The example is the app Flutter 3.35.3 builds. Its
   [README](../example/README.md#the-flutter-version) has the steps for a newer Flutter.
 - No native code of its own and no platform channel: the package is pure Dart.

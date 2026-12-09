@@ -459,23 +459,74 @@ The hosts an app using the SDK reaches:
 
 ## What has been run
 
-The code that was run is commit `227b146` of this repository, the last one that changes
-code in `lib/` or `example/`. The commits after it change documents, comments and tests
-only.
+The SDK was run as two commits, each built with a different Flutter:
+
+- Commit `17e090c`, built with Flutter 3.35.3, on 9 December 2026. It is the last commit
+  that changes code in `lib/` or `example/`. The commits after it change documents only.
+- Commit `227b146`, built with Flutter 3.50.1, on 4 December 2026.
+
+Between the two the SDK's code changed in two places, and behaves the same: four
+constructors are written the way Dart 3.9 reads them, with the same parameters, and a
+result is read out to a screen reader with the call Flutter 3.35.3 has. The example moved
+to `package:flutter/material.dart` and to the `android/` and `ios/` folders Flutter 3.35.3
+creates.
 
 In GitHub Actions, on every push: `dart format`, `flutter analyze` for the SDK and for
-the example, the 63 unit tests, a debug build of the example for Android and a build for
-the iOS simulator. Twenty-six of the tests are the Hesabe iOS SDK's, ported with the
-same fixtures. The others drive the sheet, the web view's callbacks, the Apple Pay button
-and the pending-payment store with a test standing in for the web view, the system's
-link opener, the device's store and Hesabe.
+the example, and the 63 unit tests, each on Flutter 3.35.3 and on Flutter 3.50.1. The
+example is built for Android and for the iOS simulator with Flutter 3.35.3 as it is
+committed, and with Flutter 3.50.1 after its `android/` and `ios/` folders are created
+again. Twenty-six of the tests are the Hesabe iOS SDK's, ported with the same fixtures.
+The others drive the sheet, the web view's callbacks, the Apple Pay button and the
+pending-payment store with a test standing in for the web view, the system's link
+opener, the device's store and Hesabe.
 
-### On Android, at commit `227b146`
+### On Android, at commit `17e090c`, built with Flutter 3.35.3
+
+Through the example on an Android emulator (Android 16, web view 133, a debug build of
+commit `17e090c`) against Hesabe's sandbox, on 9 December 2026. The plugins were the
+versions Flutter 3.35.3 resolves, `webview_flutter` 4.13.1 and `webview_flutter_android`
+4.12.0. "The SDK" is the result `present` returned. "The server" is what the example's
+stand-in server read from Hesabe by the session's token:
+
+| Run | The SDK | The server |
+|---|---|---|
+| KNET, the test card, Submit and Confirm | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`, no transaction at Hesabe | `NOT_FOUND` |
+| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| A card saved with amount `0.000` | `PaymentCardSaved`, `AUTHORIZED` | `AUTHORIZED` |
+| A charge on the saved card, by the stand-in server | Not involved | `CAPTURED` |
+| The saved card removed | Not involved | The list is empty |
+| A card paid with the consent box ticked | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL`, and the card is in the list |
+| No methods: Hesabe's Indirect Method page, then KNET | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+
+More runs on the same build. In each the server read the same status from Hesabe as the
+SDK reported:
+
+| Run | How it ended |
+|---|---|
+| KNET, Android's Back before paying | `PaymentCanceled`, no transaction at Hesabe |
+| KNET, the Cancel button on KNET's own page | `PaymentFailed`, `FAILED` |
+| A card in the card form, 3-D Secure answering "(N)", then Cancel | `PaymentFailed`, `FAILED` |
+| The method list, then KNET | `PaymentPaid`, `SUCCESSFUL` |
+| The method list, then Visa / Mastercard | The card form, then `PaymentPaid`, `SUCCESSFUL` |
+| The app stopped after KNET's Confirm, then started again | `recoverPayments()` returned the payment as paid |
+
+A release build of the same commit, 46.6 MB, paid with KNET on the same emulator: the
+result screen showed the payment as successful, with Hesabe's status `SUCCESSFUL`.
+
+What the pages stored, on the debug build. One payment wrote each kind of data on KNET's
+test page, and the next payment read it there, twice: the cookie, the local storage
+value, the IndexedDB record and the session storage value were gone, and the Cache
+Storage entry was there. That is what the build with Flutter 3.50.1 showed, in the table
+below. Two of its runs were not repeated on this build: the one with
+`clearsWebData: false`, and what the next payment read after the app was stopped in the
+middle of a payment.
+
+### On Android, at commit `227b146`, built with Flutter 3.50.1
 
 Through the example on an Android emulator (Android 16, web view 133, Flutter 3.50.1, a
-debug build of commit `227b146`) against Hesabe's sandbox, on 4 December 2026. "The SDK"
-is the result `present` returned. "The server" is what the example's stand-in server read
-from Hesabe by the session's token:
+debug build of commit `227b146`) against Hesabe's sandbox, on 4 December 2026. The
+plugins were `webview_flutter` 4.14.1 and `webview_flutter_android` 4.14.1:
 
 | Run | The SDK | The server |
 |---|---|---|
@@ -507,8 +558,11 @@ to the example's configuration.
 ### On Android, before commit `f74e1c0`
 
 On 3 December 2026 the example ran these on the same emulator, against the sandbox.
-They ran from builds of the working tree as it stood before commit `f74e1c0`, not from
-a commit, and were not repeated on `227b146`:
+They ran from builds of the working tree as it stood before commit `f74e1c0`, with
+Flutter 3.50.1, not from a commit. Seven of them were repeated on `17e090c`, as the
+section above says: the release build, Android's Back, KNET's own Cancel, the refused
+3-D Secure, the two runs through the method list and the stopped app. The other six
+were not repeated on a commit:
 
 | Run | How it ended |
 |---|---|
@@ -533,9 +587,40 @@ the working-tree runs of that day.
 
 ### On an iPhone simulator
 
-Through the example on an iPhone simulator (iOS 18.5, Xcode 16.4, a debug build) in
-GitHub Actions, against the sandbox. A UI test typed into the pages. Every run booted a
-new simulator and installed the example on it.
+Through the example on an iPhone 16 simulator with iOS 26.2 in GitHub Actions, against
+the sandbox, from a debug build made with Xcode 16.4 and its iOS 18.5 SDK. A UI test
+typed into the pages. Every run booted a new simulator and installed the example on it.
+The runs of 3 and 4 December were built with Flutter 3.50.1, the runs of 9 December with
+Flutter 3.35.3.
+
+At commit `17e090c`, on 9 December 2026, built with Flutter 3.35.3 and
+`webview_flutter_wkwebview` 3.25.0, with nothing opened on the simulator before the
+example. The four tests ran twice, each time on a newly booted simulator:
+
+| Test | The first run | The second run |
+|---|---|---|
+| KNET, the test card, Submit and Confirm | No page was drawn, and the test could not read the screen. | KNET's page showed 34 seconds after the tap. The test's typing missed the card number field, and no payment was made. |
+| A card in the card form, 3-D Secure answering "(Y)" | `PaymentPaid`, `SUCCESSFUL`. The server: `SUCCESSFUL`. | `PaymentPaid`, `SUCCESSFUL`. The server: `SUCCESSFUL`. |
+| KNET, Cancel in the sheet's bar before paying | `PaymentCanceled`. The server: `NOT_FOUND`. | `PaymentCanceled`. The server: `NOT_FOUND`. |
+| The method list, then Visa / Mastercard | The card form opened | The card form opened |
+
+What the logs say about the two KNET tests, each the first payment after its simulator
+started:
+
+- The first run: WebKit's three processes took about 10 seconds to start. In the two and
+  a half minutes after that WebKit reported its GPU process unresponsive eleven times,
+  then ended the page's process with the reason `GPUProcessCrashedTooManyTimes`. The
+  test's read of the screen timed out, and the test ended before the sheet's result
+  could be captured.
+- The second run: the page was drawn, and KNET's fields were there. The digits the test
+  typed for the card number arrived after the test had moved to the expiry field. The
+  card number stayed empty, the expiry read "08/88", and KNET's page answered "Please
+  Enter The Card Number".
+
+The KNET test then ran alone on two more newly booted simulators, changed to read back
+what it typed. On the first the simulator refused to launch the test runner, and no test
+ran. On the second KNET's page showed 35 seconds after the tap, the test paid, and the
+payment ended as `PaymentPaid`, `SUCCESSFUL`. The server: `SUCCESSFUL`.
 
 At commit `227b146`, on 4 December 2026, with nothing opened on the simulator before the
 example. The four tests ran twice: on the code as it is, and with a print added to each
@@ -579,12 +664,12 @@ Earlier simulator runs, on 3 and 4 December 2026:
   12 to 22 seconds to start. One of the two had to be started twice: the first time the
   UI test runner timed out waiting for the simulator, before any test.
 
-In the five runs after the first, every first page loaded. One was not drawn and one
-took two minutes, as the table says.
+In the five runs of 3 and 4 December after the first, every first page loaded. One was
+not drawn and one took two minutes, as the table says.
 
 ### Not run
 
-- Android before 16 and iOS before 18.5. Android 7.0 (API 24) and iOS 13 are the floors
+- Android before 16 and iOS before 26.2. Android 7.0 (API 24) and iOS 13 are the floors
   the example builds for. No payment was run on them.
 - A phone or a tablet in the hand. Every run was on an emulator or a simulator, and the
   tablet-sized run was the phone emulator with its display set to 800 by 1280 logical
@@ -605,8 +690,10 @@ took two minutes, as the table says.
   `target="_blank"`: the sandbox's pages have none.
 - `PaymentPending` and `PaymentUnconfirmed` in a run. The unit tests cover how they are
   decided.
-- A web content process that stops during a payment.
-- Flutter before 3.50.1.
+- The result the sheet gives when a web content process stops during a payment. WebKit
+  ended one in the first simulator run of 9 December, and the test had ended before the
+  result showed.
+- A Flutter version between 3.35.3 and 3.50.1.
 
 Taken from the Hesabe iOS SDK's runs in November 2026 and not repeated here: what the
 documents say about Apple Pay and about a second customer with the same email or mobile
