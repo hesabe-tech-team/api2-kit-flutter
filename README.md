@@ -117,7 +117,7 @@ dependencies:
   hesabe:
     git:
       url: https://github.com/hesabe-tech-team/api2-kit-flutter.git
-      ref: 1.0.0
+      ref: v1.2.0
 ```
 
 The package is pure Dart, with no native code of its own. An Android release build needs

@@ -2,7 +2,7 @@ name: hesabe
 description: >-
   Hesabe payments for Flutter: KNET, cards in Hesabe's card form, saved cards and
   Apple Pay, from one session your server creates. No merchant keys in the app.
-version: 1.0.0
+version: 1.2.0
 homepage: https://github.com/hesabe-tech-team/api2-kit-flutter
 repository: https://github.com/hesabe-tech-team/api2-kit-flutter
 
