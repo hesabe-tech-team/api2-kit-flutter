@@ -6,7 +6,7 @@ import 'payment_method.dart';
 final class CheckoutDetails {
   const CheckoutDetails._({
     required this.token,
-    required this._thousandths,
+    required int thousandths,
     required this.currency,
     required this.requestedMethod,
     required this.paymentMethods,
@@ -15,7 +15,7 @@ final class CheckoutDetails {
     required this.directCardSchemes,
     required this.hasCustomer,
     required this.offersCardSaving,
-  });
+  }) : _thousandths = thousandths;
 
   /// Reads the `response` object of Hesabe's `api/checkout-details` answer.
   ///

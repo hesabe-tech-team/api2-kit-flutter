@@ -132,8 +132,9 @@ void main() {
       final session = HesabeSession(data: hex);
       // The sandbox on 27 November 2026: types 2 and 5 enabled, the form on
       // gateway 5.
-      final cyberSource = await client([(200, fixture('checkout-details'))])
-          .details(session);
+      final cyberSource = await client([
+        (200, fixture('checkout-details')),
+      ]).details(session);
       expect(
         cyberSource.offered(
           from: const [
@@ -152,8 +153,9 @@ void main() {
       expect(cyberSource.usesCardForm(PaymentMethod.knet), isFalse);
 
       // The sandbox on 17 November 2026: the form on gateway 2.
-      final mpgs = await client([(200, fixture('checkout-details-verify'))])
-          .details(session);
+      final mpgs = await client([
+        (200, fixture('checkout-details-verify')),
+      ]).details(session);
       expect(mpgs.usesCardForm(PaymentMethod.card), isTrue);
     });
 
@@ -161,8 +163,9 @@ void main() {
       // The lists a production account answered with on 27 November 2026:
       // cards through CyberSource, type 5, and no type 2.
       final answer = fixture('checkout-details-cybersource');
-      final details = await client([(200, answer)])
-          .details(HesabeSession(data: hex));
+      final details = await client([
+        (200, answer),
+      ]).details(HesabeSession(data: hex));
 
       expect(
         details.offered(
@@ -192,8 +195,9 @@ void main() {
       const answer =
           '{"status":true,"response":{"token":"8422173","amount":1,'
           '"paymentMethods":[1,2]}}';
-      final details = await client([(200, answer)])
-          .details(HesabeSession(data: hex));
+      final details = await client([
+        (200, answer),
+      ]).details(HesabeSession(data: hex));
 
       expect(details.offered(from: const [PaymentMethod.card]), const [
         PaymentMethod.card,
@@ -261,8 +265,9 @@ void main() {
     });
 
     test("a transaction keeps Hesabe's whole record", () async {
-      final attempts = await client([(200, fixture('enquiry-paid'))])
-          .transactions(token: '84221700000000000000000000001');
+      final attempts = await client([
+        (200, fixture('enquiry-paid')),
+      ]).transactions(token: '84221700000000000000000000001');
       final transaction = attempts.first;
 
       expect(transaction.trackID, '300001');
@@ -324,8 +329,9 @@ void main() {
     });
 
     test('an unreachable Hesabe is unconfirmed even after Cancel', () async {
-      final result = await client([(503, '<html>')])
-          .settle(token: '84221700000000000000000000003', afterReturn: false);
+      final result = await client([
+        (503, '<html>'),
+      ]).settle(token: '84221700000000000000000000003', afterReturn: false);
       expect(
         result,
         const PaymentResult.unconfirmed(
@@ -340,8 +346,9 @@ void main() {
         const FormatException('Invalid media type'),
         const SocketException('Connection reset'),
       ]) {
-        final result = await answering(thrown)
-            .settle(token: '84221700000000000000000000003', afterReturn: false);
+        final result = await answering(
+          thrown,
+        ).settle(token: '84221700000000000000000000003', afterReturn: false);
         expect(result, isA<PaymentUnconfirmed>(), reason: '$thrown');
         expect(
           (result as PaymentUnconfirmed).error,
@@ -389,16 +396,18 @@ void main() {
       const failed =
           '{"status":true,"data":{"data":[{"status":"FAILED",'
           '"amount":"1.000","Id":7}]}}';
-      final result = await client([(200, failed)])
-          .settle(token: '8422171', afterReturn: true);
+      final result = await client([
+        (200, failed),
+      ]).settle(token: '8422171', afterReturn: true);
       expect(result, isA<PaymentFailed>());
       expect((result as PaymentFailed).transaction.isPaid, isFalse);
     });
 
     test('a saved card is not reported as a payment', () async {
       final saved = fixture('enquiry-card-saved');
-      final result = await client([(200, saved)])
-          .settle(token: '84221700000000000000000000005', afterReturn: true);
+      final result = await client([
+        (200, saved),
+      ]).settle(token: '84221700000000000000000000005', afterReturn: true);
 
       expect(result, isA<PaymentCardSaved>());
       final transaction = (result as PaymentCardSaved).transaction;
@@ -437,8 +446,9 @@ void main() {
       const held =
           '{"status":true,"data":{"data":[{"status":"AUTHORIZED",'
           '"amount":"1.000","Id":8}]}}';
-      final result = await client([(200, held)])
-          .settle(token: '8422172', afterReturn: true);
+      final result = await client([
+        (200, held),
+      ]).settle(token: '8422172', afterReturn: true);
       expect(result, isA<PaymentPending>());
     });
   });

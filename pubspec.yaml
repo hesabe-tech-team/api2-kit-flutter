@@ -7,18 +7,18 @@ homepage: https://github.com/hesabe-tech-team/api2-kit-flutter
 repository: https://github.com/hesabe-tech-team/api2-kit-flutter
 
 environment:
-  sdk: ^3.13.0
-  flutter: ">=3.47.0"
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
 
 dependencies:
   flutter:
     sdk: flutter
   http: ^1.6.0
-  shared_preferences: ^2.5.6
-  url_launcher: ^6.3.3
-  webview_flutter: ^4.14.1
-  webview_flutter_android: ^4.14.1
-  webview_flutter_wkwebview: ^3.27.2
+  shared_preferences: ^2.5.5
+  url_launcher: ^6.3.2
+  webview_flutter: ^4.13.1
+  webview_flutter_android: ^4.12.0
+  webview_flutter_wkwebview: ^3.25.0
 
 dev_dependencies:
   flutter_test:

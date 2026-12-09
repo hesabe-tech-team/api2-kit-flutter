@@ -88,11 +88,11 @@ final class _StatusViewState extends State<StatusView> {
     if (message == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        message,
-        Directionality.of(context),
-      );
+      // Flutter 3.35 has no `sendAnnouncement`, which later versions prefer.
+      // `announce` is in every version from 3.35 to 3.50. It speaks to the
+      // app's one view.
+      // ignore: deprecated_member_use
+      SemanticsService.announce(message, Directionality.of(context));
     });
   }
 

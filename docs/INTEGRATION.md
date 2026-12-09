@@ -21,8 +21,8 @@ The screenshots in this guide are from an Android emulator.
 
 ## Requirements
 
-- Flutter 3.47 or later. `pubspec.yaml` asks for Dart 3.13. The SDK was built and run on
-  Flutter 3.50.1 with Dart 3.14.0.
+- Flutter 3.35.3 or later. `pubspec.yaml` asks for Dart 3.9. The unit tests run on
+  Flutter 3.35.3 with Dart 3.9.2 and on Flutter 3.50.1 with Dart 3.14.0.
 - Android: a `minSdk` of 24 (Android 7.0) or higher, which is Flutter 3.50's default.
   That is the floor the example builds for. Payments were run on Android 16 only.
 - iOS: a deployment target of iOS 15 or later, which is what the example builds for.

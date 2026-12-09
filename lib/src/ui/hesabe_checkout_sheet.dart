@@ -58,11 +58,12 @@ final class HesabeCheckoutSheet {
   @visibleForTesting
   HesabeCheckoutSheet.withClient({
     required this.configuration,
-    required this._client,
+    required HesabeClient client,
     HesabeStrings? strings,
     this.brightness,
     this.accentColor,
-  }) : strings = strings ?? HesabeStrings.automatic;
+  }) : strings = strings ?? HesabeStrings.automatic,
+       _client = client;
 
   final HesabeConfiguration configuration;
   final HesabeStrings strings;
@@ -311,8 +312,9 @@ final class _CheckoutState extends State<_Checkout> {
   Future<void> _clearWebData() => _cleared ??= () async {
     final webView = _webView;
     if (webView == null || !_configuration.clearsWebData) return;
-    await PaymentWebView.clearWebData(webView)
-        .timeout(const Duration(seconds: 5), onTimeout: () {});
+    await PaymentWebView.clearWebData(
+      webView,
+    ).timeout(const Duration(seconds: 5), onTimeout: () {});
   }();
 
   Future<PaymentResult> _flow() async {

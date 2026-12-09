@@ -22,16 +22,19 @@ import 'payment_method.dart';
 final class HesabeClient {
   /// [httpClient] sends the requests when given, and the caller closes it.
   /// Without one, each request uses a client of its own.
-  HesabeClient({required this.environment, this._httpClient}) : _pause = _sleep;
+  HesabeClient({required this.environment, http.Client? httpClient})
+    : _httpClient = httpClient,
+      _pause = _sleep;
 
   /// A client whose waits between lookups are replaced, so a test does not
   /// take ten seconds.
   @visibleForTesting
   HesabeClient.withPause({
     required this.environment,
-    required http.Client this._httpClient,
-    required this._pause,
-  });
+    required http.Client httpClient,
+    required Future<void> Function(Duration) pause,
+  }) : _httpClient = httpClient,
+       _pause = pause;
 
   final HesabeEnvironment environment;
   final http.Client? _httpClient;

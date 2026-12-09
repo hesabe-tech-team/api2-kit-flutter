@@ -236,8 +236,9 @@ final class PaymentWebViewState extends State<PaymentWebView> {
     if (defaultTargetPlatform != TargetPlatform.iOS) return null;
     final display = View.of(context).display;
     if (display.size.shortestSide / display.devicePixelRatio < 600) return null;
-    final version = RegExp(r'(\d+)\.(\d+)(?:\.(\d+))?')
-        .firstMatch(Platform.operatingSystemVersion);
+    final version = RegExp(
+      r'(\d+)\.(\d+)(?:\.(\d+))?',
+    ).firstMatch(Platform.operatingSystemVersion);
     if (version == null) return null;
     final system = [
       version.group(1),
