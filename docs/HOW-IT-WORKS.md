@@ -461,8 +461,9 @@ The hosts an app using the SDK reaches:
 
 The SDK was run as two commits, each built with a different Flutter:
 
-- Commit `17e090c`, built with Flutter 3.35.3, on 9 December 2026. It is the last commit
-  that changes code in `lib/` or `example/`. The commits after it change documents only.
+- Commit `17e090c`, built with Flutter 3.35.3, on 9 December 2026, and on 14 December
+  for American Express. It is the last commit that changes what the code in `lib/` or
+  `example/` does. The commits after it change documents and one comment.
 - Commit `227b146`, built with Flutter 3.50.1, on 4 December 2026.
 
 Between the two the SDK's code changed in two places, and behaves the same: four
@@ -510,6 +511,16 @@ SDK reported:
 | The method list, then KNET | `PaymentPaid`, `SUCCESSFUL` |
 | The method list, then Visa / Mastercard | The card form, then `PaymentPaid`, `SUCCESSFUL` |
 | The app stopped after KNET's Confirm, then started again | `recoverPayments()` returned the payment as paid |
+
+American Express, on the same build and emulator on 14 December 2026. Hesabe turned it on
+for the sandbox account on 13 December. The card form lists it as `AMEX`, so the sheet
+opens the form for it, and the form asked no 3-D Secure question for either test card:
+
+| Run | The SDK | The server |
+|---|---|---|
+| "Card", test card `340000000002708` in the card form | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| The method list, then American Express, the same card | `PaymentPaid`, `SUCCESSFUL` | `SUCCESSFUL` |
+| The method list, then American Express, test card `370000000000002`, which the test gateway declines | `PaymentFailed`, `FAILED` | `FAILED` |
 
 A release build of the same commit, 46.6 MB, paid with KNET on the same emulator: the
 result screen showed the payment as successful, with Hesabe's status `SUCCESSFUL`.
@@ -675,8 +686,8 @@ not drawn and one took two minutes, as the table says.
   tablet-sized run was the phone emulator with its display set to 800 by 1280 logical
   pixels.
 - The Apple Pay button, on a device or a simulator. An iPad, and so the mobile user
-  agent the SDK sets there. Saved cards, the Indirect Method page, Arabic and recovery at
-  launch on iOS.
+  agent the SDK sets there. Saved cards, American Express, the Indirect Method page,
+  Arabic and recovery at launch on iOS.
 - The first payment after a cold start on an iPhone in the hand, and how long the
   clearing takes there.
 - What the clearing leaves on iOS. The iOS column of
