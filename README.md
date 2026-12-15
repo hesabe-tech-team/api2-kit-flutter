@@ -34,10 +34,13 @@ Status, December 2026:
   [the example's README](example/README.md#the-flutter-version) describes.
 - Run through the example on an Android emulator (Android 16, web view 133) against
   Hesabe's sandbox on 9 December 2026, from a build of commit `17e090c` with Flutter
-  3.35.3, the last commit that changes the code: KNET paid, canceled and failed; a card
-  paid in the card form through 3-D Secure, and a card failed; the method list; the
-  Indirect Method page; a card saved with and without a charge, charged and removed; a
-  payment settled at the next launch; KNET paid through a release build.
+  3.35.3, the last commit that changes what the code does: KNET paid, canceled and
+  failed; a card paid in the card form through 3-D Secure, and a card failed; the method
+  list; the Indirect Method page; a card saved with and without a charge, charged and
+  removed; a payment settled at the next launch; KNET paid through a release build.
+- American Express, on the same build and emulator on 14 December 2026, the day after
+  Hesabe turned it on for the sandbox account: paid in the card form, paid from the
+  method list, and a test card the gateway declines.
 - Run on 4 December from a build of commit `227b146` with Flutter 3.50.1: KNET paid and
   canceled, a card paid in the card form, the Indirect Method page, and a card saved,
   charged and removed.
@@ -52,8 +55,8 @@ Status, December 2026:
   result.
 - Not run: an Android version other than 16 or an iOS version other than 26.2; a phone
   or a tablet in the hand, on either platform; the Apple Pay button; an iPad; saved cards
-  on iOS; a production account; a hand-off to a banking app; a Flutter version between
-  3.35.3 and 3.50.1.
+  and American Express on iOS; a production account; a hand-off to a banking app; a
+  Flutter version between 3.35.3 and 3.50.1.
 
 ## What you need before starting
 
